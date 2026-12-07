@@ -1,0 +1,874 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ANN Forecasting Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700&family=Red+Hat+Text:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm research instrument, a lab bench for comparing forecasters.
+   IDEA: a conference "lab poster": title band, then panels that run the experiment.
+   PICTURE: the series with its train / validation / test split, then forecasts vs. actuals.
+   COLOUR and TYPE: oxford blue band, white panels, magenta for the winning result; Red Hat Display + Red Hat Text.
+   LAYOUT: step panels (data, models, settings, run, results) in one column up to 1240px. */
+:root{color-scheme:light dark;--bg:light-dark(#eef1f7,#070f26);--panel:light-dark(#ffffff,#0f1b3d);--ink:light-dark(#0b1f4b,#e8edf8);--mut:light-dark(#53618a,#9fb0d6);--line:light-dark(#d7ddeb,#22315c);--band:#0b1f4b;--acc:#e0115f;--acc2:light-dark(#fde7ef,#3a0f24);--soft:light-dark(#f5f7fb,#0b1636);--val:light-dark(#fff2d6,#3b2e0c);--tst:light-dark(#fde2ec,#3c1022)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Red Hat Display",system-ui,sans-serif;line-height:1.1;text-wrap:balance;margin:0}
+h2{font-size:24px;margin-bottom:6px}h3{font-size:18px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(4vw,14px)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:clamp(16px,2.4vw,28px);margin:18px 0}
+.mut{color:var(--mut)}.small{font-size:14px}
+.fig{position:relative;min-height:300px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.scroll{overflow-x:auto}
+button,select,input,textarea{font:inherit;color:inherit}
+button{min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:var(--soft);cursor:pointer;font-weight:500}
+button:hover{border-color:var(--mut)}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
+button:disabled{opacity:.45;cursor:not-allowed}
+select,input[type=number],input[type=text],textarea{min-height:44px;font-size:16px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--soft)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:7px 9px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{font-weight:700;font-size:13px;color:var(--mut)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--band);color:#fff;padding:clamp(28px,4vw,54px) 0 clamp(22px,3vw,38px)}
+.top h1{font-size:clamp(30px,4.6vw,50px);font-weight:700;max-width:22ch}
+.top p{color:#c9d4f0;max-width:70ch;margin:12px 0 0}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.chips span{border:1px solid #3a4f86;border-radius:99px;padding:3px 12px;font-size:14px;color:#dfe6fa}
+</style>
+<header class="top"><div class="wrap">
+  <h1>Forecasting time series with PSO-trained neural networks</h1>
+  <p>Compare seven artificial neural network forecasters on your own series. Each model is trained by particle swarm optimization, its architecture is chosen on a validation set, and its accuracy is measured over repeated runs on a hold-out test set. Everything runs in your browser.</p>
+  <div class="chips"><span>MLP</span><span>Pi-Sigma</span><span>Single multiplicative neuron</span><span>Dendritic neuron</span><span>Simple RNN</span><span>LSTM</span><span>GRU</span></div>
+</div></header>
+
+<main class="wrap">
+
+<style>
+.datarow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:end}
+.datarow label{display:block;font-size:14px;color:var(--mut);margin-bottom:4px}
+.datarow select,.datarow input[type=file],.datarow input[type=number]{width:100%}
+#paste{width:100%;min-height:80px;margin-top:10px;display:none}
+.split{display:flex;flex-wrap:wrap;gap:16px;margin-top:12px;font-size:14px}
+.split i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+@media(max-width:760px){.datarow{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="panel" id="data">
+  <h2>1 · Data</h2>
+  <p class="mut small">Pick a built-in series from the study (daily closing prices) or load your own: CSV, TXT or XLSX with one value per row, or paste numbers.</p>
+  <div class="datarow">
+    <div><label for="ds">Built-in series</label><select id="ds"></select></div>
+    <div><label for="file">Your file (.csv, .txt, .xlsx)</label><input type="file" id="file" accept=".csv,.txt,.xlsx,.xls"></div>
+    <div><label for="col">Column</label><select id="col" disabled><option>—</option></select></div>
+  </div>
+  <div class="datarow" style="margin-top:14px">
+    <div><label for="tr">Series to model</label><select id="tr">
+      <option value="level">Level (original values)</option>
+      <option value="logret">Returns: log return, %</option>
+      <option value="simret">Returns: simple return, %</option>
+      <option value="absret">Volatility: absolute log return, %</option>
+      <option value="sqret">Volatility: squared log return, %²</option>
+      <option value="rollsd">Volatility: rolling std. dev. of log returns, %</option>
+    </select></div>
+    <div id="winBox" style="display:none"><label for="win">Rolling window (observations)</label><input type="number" id="win" value="20" min="2"></div>
+    <div class="small mut" id="trNote"></div>
+  </div>
+  <button id="pasteBtn" style="margin-top:12px">Paste values instead</button>
+  <textarea id="paste" placeholder="Paste numbers separated by new lines, commas or spaces, then press “Use pasted values”."></textarea>
+  <button id="pasteUse" style="display:none;margin-top:8px">Use pasted values</button>
+  <div class="fig" id="seriesFig" style="margin-top:14px"><svg id="seriesSvg"></svg></div>
+  <div class="split" id="splitInfo"></div>
+  <p class="small" id="dataMsg" role="status"></p>
+</section>
+
+<style>
+.mods{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+.mod{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:12px;cursor:pointer;background:var(--soft)}
+.mod input{width:20px;height:20px;margin-top:3px;accent-color:var(--acc);flex:none}
+.mod b{display:block}.mod span{font-size:14px;color:var(--mut)}
+.mod .sw{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
+.glob{display:flex;flex-wrap:wrap;gap:14px;margin:18px 0 8px;align-items:end}
+.glob label{font-size:14px;color:var(--mut);display:block;margin-bottom:4px}
+.glob input{width:120px}
+#ptab input{width:74px;min-height:36px;padding:4px 6px;text-align:right;font-size:15px}
+#ptab td{padding:4px 5px}
+.presets{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+</style>
+<section class="panel" id="models">
+  <h2>2 · Models and settings</h2>
+  <div class="mods" id="modList"></div>
+  <div class="glob">
+    <div><label for="ntest">Test set size</label><input type="number" id="ntest" value="14" min="2"></div>
+    <div><label for="nval">Validation set size</label><input type="number" id="nval" value="14" min="2"></div>
+    <div><label for="seed">Random seed</label><input type="number" id="seed" value="2026"></div>
+    <div><label for="nw">Parallel workers</label><input type="number" id="nw" min="1" max="32"></div>
+  </div>
+  <div class="presets"><span class="mut small">Presets:</span><button id="pQuick">Quick (minutes)</button><button id="pOrig">Original study settings</button></div>
+  <details style="margin-top:14px" open>
+    <summary style="cursor:pointer;font-weight:700">Architecture search and PSO settings per model</summary>
+    <p class="mut small">Inputs = number of lagged values. Size = hidden units (MLP, RNNs), degree (Pi-Sigma) or dendrites (DNM). Layers = stacked recurrent layers. Every combination up to the maxima is tried “search runs” times on the validation set; the best one is re-trained “final runs” times and evaluated on the test set.</p>
+    <div class="scroll"><table id="ptab"></table></div>
+    <p class="small" id="cost"></p>
+  </details>
+</section>
+
+<style>
+.runbar{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.prog{flex:1 1 260px;height:12px;background:var(--soft);border:1px solid var(--line);border-radius:99px;overflow:hidden}
+.prog div{height:100%;width:0;background:var(--acc);transition:width .3s}
+</style>
+<section class="panel" id="run">
+  <h2>3 · Run</h2>
+  <div class="runbar"><button class="pri" id="go">Run experiment</button><button id="stop" disabled>Stop</button><div class="prog"><div id="bar"></div></div></div>
+  <p class="small" id="status" role="status">Ready.</p>
+</section>
+
+<style>
+.res{display:none}
+.legend{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:14px;margin:8px 0}
+.legend label{display:flex;gap:6px;align-items:center;cursor:pointer}
+.legend i{display:inline-block;width:18px;height:3px;border-radius:2px}
+td.best{color:var(--acc);font-weight:700}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.exp{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.det{border-top:1px solid var(--line);padding:10px 0}
+.det summary{cursor:pointer;font-weight:700;min-height:32px}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}
+@media(max-width:760px){.cols{grid-template-columns:minmax(0,1fr)}}
+#copyBox{width:100%;min-height:120px;display:none;margin-top:8px;font:13px/1.4 ui-monospace,monospace}
+</style>
+<section class="panel res" id="results">
+  <h2 id="resTitle">4 · Results</h2>
+  <p class="mut small" id="resNote"></p>
+  <h3 style="margin-top:14px">Test-set accuracy over final runs</h3>
+  <div class="tabs" id="mtabs" role="tablist"></div>
+  <p class="small mut" id="mdesc"></p>
+  <div class="scroll"><table id="tStat"></table></div>
+  <h3 style="margin-top:22px">Test-set forecasts of the best run of each model</h3>
+  <div class="legend" id="legend"></div>
+  <div class="fig" style="min-height:340px"><svg id="fcSvg"></svg></div>
+  <h3 style="margin-top:22px" id="stripTitle">Spread of test RMSE across final runs</h3>
+  <div class="fig" style="min-height:260px"><svg id="stripSvg"></svg></div>
+  <div class="exp"><button id="dl">Download results (CSV)</button><button id="cp">Copy results as CSV</button></div>
+  <textarea id="copyBox" readonly></textarea>
+  <h3 style="margin-top:22px">Details per model</h3>
+  <div id="details"></div>
+</section>
+
+<section class="panel" id="method">
+  <h2>How the experiment works</h2>
+  <div class="cols small">
+    <div>
+      <p><b>Split.</b> The last <i>test size</i> observations are the test set. Of the remaining data, the last <i>validation size</i> observations are the validation set used for model selection. Series are min–max scaled to [0, 1] with the training part only.</p>
+      <p><b>Training.</b> All weights are found by particle swarm optimization minimising the training MSE: positions start in U(0,1), velocities in U(−vmax, vmax) and are clipped to ±vmax, the inertia weight moves linearly from 0.4 to 0.9, c1 from 2 to 1 and c2 from 1 to 2. The swarm is re-initialised every “restart” iterations (personal and global bests are kept) and training stops early when the best MSE changes by less than 0.1% for “patience” consecutive iterations.</p>
+      <p><b>Selection and evaluation.</b> Every architecture is trained “search runs” times on the series without the test set and scored by the mean validation RMSE. The best architecture is re-trained “final runs” times with different seeds; mean, median, standard deviation, IQR, minimum and maximum of test RMSE and MAPE are reported, and the run with the smallest test RMSE gives the plotted forecasts. All forecasts are one step ahead. “Next value” is the forecast for the first unseen observation after the series, from that best run.</p>
+    </div>
+    <div>
+      <p><b>Models.</b> MLP: one hidden layer, logistic activations. Pi-Sigma: summing units multiplied at the output. SMN: one multiplicative neuron. DNM: dendritic neuron model with synaptic, dendritic, membrane and soma layers. SRNN, LSTM and GRU: recurrent networks that unroll as many time steps as there are hidden units over consecutive lag vectors and carry the first-step state to the next window, as in the original study code.</p>
+      <p><b>Changes from the MATLAB code.</b> (1) MLP, Pi-Sigma, SMN and DNM scaled the whole series, test set included, with its own min/max while back-transforming with the training min/max; now the training min/max is used throughout. (2) SRNN, LSTM and GRU compared each output with the value two steps ahead; they are now one-step-ahead like the other models. (3) In GRU, tanh was computed with matrix division (<code>/</code> instead of <code>./</code>). (4) GRU layers beyond the second shared their weights; each layer now has its own. (5) Stacked LSTM/GRU/SRNN layers carried the top layer's state into every layer; each layer now keeps its own state. (6) The LSTM candidate gate uses tanh, as in the standard LSTM. (7) The early-stopping counter is reset when the error improves for all models.</p>
+      <p><b>Returns and volatility.</b> With r<sub>t</sub> = 100·ln(P<sub>t</sub>/P<sub>t−1</sub>), the app can model log returns, simple returns 100·(P<sub>t</sub>/P<sub>t−1</sub> − 1), absolute returns |r<sub>t</sub>|, squared returns r<sub>t</sub>², or the rolling standard deviation of r<sub>t</sub> over the last w observations. Splits, scaling and all accuracy measures then refer to the transformed series. For returns, the next return is also converted into an implied next price.</p>
+      <p><b>Accuracy measures.</b> RMSE; MAPE (zero actual values skipped); SMAPE = mean 2|y−ŷ|/(|y|+|ŷ|); MASE = test MAE divided by the in-sample MAE of the naive random-walk forecast on the training part (below 1 beats the naive forecast); DA = share of test points whose direction is forecast correctly. For returns, DA compares the sign of the forecast and actual return (up or down day); for levels and volatility, it compares the direction of change from the previous actual value. MAPE and SMAPE are unstable for returns, whose values are close to zero; prefer RMSE, MASE and DA there.</p>
+      <p class="mut">Seeds are deterministic: the same data, settings and seed give the same results.</p>
+    </div>
+  </div>
+</section>
+<footer class="wrap mut small" style="padding:10px max(4vw,14px) 40px">Prof. Dr. Erol Eğrioğlu · Giresun University · Department of Statistics</footer>
+</main>
+
+<script id="engine-src" type="text/plain">
+'use strict';
+/* ===== Computation engine: 7 PSO-trained ANN forecasters (runs in Web Workers) ===== */
+function rng(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function sig(z) { return 1 / (1 + Math.exp(-z)); }
+
+/* Each predictor returns {s, y}: y[k] is the (normalised) forecast of x[s+k].
+   Forecasts only use lagged values, so a placeholder can be appended to obtain
+   the next out-of-sample value. */
+function predMLP(th, x, c) {
+  const p = c.p, h = c.h, n = x.length, s = p, y = new Float64Array(Math.max(0, n - s));
+  const o = new Float64Array(h), oB1 = p * h, oW2 = oB1 + h, oB2 = oW2 + h;
+  for (let t = s; t < n; t++) {
+    for (let j = 0; j < h; j++) {
+      let a = th[oB1 + j];
+      for (let i = 0; i < p; i++) a += x[t - 1 - i] * th[i * h + j];
+      o[j] = sig(a);
+    }
+    let b = th[oB2];
+    for (let j = 0; j < h; j++) b += o[j] * th[oW2 + j];
+    y[t - s] = sig(b);
+  }
+  return { s, y };
+}
+function predSMN(th, x, c) {
+  const p = c.p, n = x.length, s = p, y = new Float64Array(Math.max(0, n - s));
+  for (let t = s; t < n; t++) {
+    let a = 1;
+    for (let i = 0; i < p; i++) a *= x[t - 1 - i] * th[i] + th[p + i];
+    y[t - s] = sig(a);
+  }
+  return { s, y };
+}
+function predPS(th, x, c) {
+  const p = c.p, d = c.h, n = x.length, s = p, y = new Float64Array(Math.max(0, n - s));
+  for (let t = s; t < n; t++) {
+    let a = 1;
+    for (let j = 0; j < d; j++) {
+      let u = th[p * d + j];
+      for (let i = 0; i < p; i++) u += x[t - 1 - i] * th[i * d + j];
+      a *= u;
+    }
+    y[t - s] = sig(a);
+  }
+  return { s, y };
+}
+function predDNM(th, x, c) {
+  const p = c.p, M = c.h, n = x.length, s = p, y = new Float64Array(Math.max(0, n - s));
+  const k = th[2 * p * M], ks = th[2 * p * M + 1], qs = th[2 * p * M + 2], oQ = p * M;
+  for (let t = s; t < n; t++) {
+    let V = 0;
+    for (let j = 0; j < M; j++) {
+      let pr = 1;
+      for (let i = 0; i < p; i++) pr *= sig(k * th[i * M + j] * x[t - 1 - i] + k * th[oQ + i * M + j]);
+      V += pr;
+    }
+    y[t - s] = sig(ks * (V - qs));
+  }
+  return { s, y };
+}
+/* Recurrent models (SRNN / LSTM / GRU) as in the original code: every output is
+   produced by unrolling h steps over consecutive lag vectors, the state of the
+   first step is carried to the next window; m stacked layers with h units. */
+function recLayout(G, c) {
+  const p = c.p, h = c.h, m = c.m, L = [];
+  let o = 0;
+  for (let l = 0; l < m; l++) {
+    const inD = l ? h : p, g = [];
+    for (let q = 0; q < G; q++) { g.push({ W: o, R: o + inD * h, b: o + inD * h + h * h }); o += inD * h + h * h + h; }
+    L.push({ inD, g });
+  }
+  return { L, oV: o, oby: o + h, size: o + h + 1 };
+}
+function predRec(type, th, x, c) {
+  const p = c.p, h = c.h, m = c.m, n = x.length;
+  const G = type === 'LSTM' ? 4 : type === 'GRU' ? 3 : 1;
+  const s = p + h - 1, cnt = n - s;
+  if (cnt <= 0) return { s, y: new Float64Array(0) };
+  const lay = recLayout(G, c), L = lay.L;
+  const H = new Float64Array(m * h * h), C = new Float64Array(m * h * h);
+  const cH = new Float64Array(m * h), cC = new Float64Array(m * h);
+  const zero = new Float64Array(h), inp = new Float64Array(Math.max(p, h));
+  const z = [new Float64Array(h), new Float64Array(h), new Float64Array(h), new Float64Array(h)];
+  const rp = new Float64Array(h), y = new Float64Array(cnt);
+  const lin = (g, inD, prevH, prevOff, out) => {
+    for (let u = 0; u < h; u++) {
+      let a = th[g.b + u];
+      for (let i = 0; i < inD; i++) a += inp[i] * th[g.W + i * h + u];
+      for (let v = 0; v < h; v++) a += prevH[prevOff + v] * th[g.R + v * h + u];
+      out[u] = a;
+    }
+  };
+  for (let k = 0; k < cnt; k++) {
+    for (let l = 0; l < m; l++) {
+      const inD = L[l].inD, g = L[l].g, base = l * h * h;
+      for (let j = 0; j < h; j++) {
+        if (l === 0) { const r = k + j; for (let i = 0; i < p; i++) inp[i] = x[r + p - 1 - i]; }
+        else { const ob = (l - 1) * h * h + j * h; for (let i = 0; i < h; i++) inp[i] = H[ob + i]; }
+        let pH, pHo, pC, pCo;
+        if (j === 0) { if (k === 0) { pH = zero; pHo = 0; pC = zero; pCo = 0; } else { pH = cH; pHo = l * h; pC = cC; pCo = l * h; } }
+        else { pH = H; pHo = base + (j - 1) * h; pC = C; pCo = base + (j - 1) * h; }
+        const ho = base + j * h;
+        if (G === 1) {
+          lin(g[0], inD, pH, pHo, z[0]);
+          for (let u = 0; u < h; u++) H[ho + u] = sig(z[0][u]);
+        } else if (G === 4) {
+          for (let q = 0; q < 4; q++) lin(g[q], inD, pH, pHo, z[q]);
+          for (let u = 0; u < h; u++) {
+            const ig = sig(z[0][u]), fg = sig(z[1][u]), gg = Math.tanh(z[2][u]), og = sig(z[3][u]);
+            const cn = fg * pC[pCo + u] + ig * gg;
+            C[ho + u] = cn; H[ho + u] = og * Math.tanh(cn);
+          }
+        } else {
+          lin(g[0], inD, pH, pHo, z[0]); lin(g[1], inD, pH, pHo, z[1]);
+          for (let u = 0; u < h; u++) rp[u] = sig(z[0][u]) * pH[pHo + u];
+          const g2 = g[2];
+          for (let u = 0; u < h; u++) {
+            let a = th[g2.b + u];
+            for (let i = 0; i < inD; i++) a += inp[i] * th[g2.W + i * h + u];
+            for (let v = 0; v < h; v++) a += rp[v] * th[g2.R + v * h + u];
+            const zg = sig(z[1][u]);
+            H[ho + u] = zg * Math.tanh(a) + (1 - zg) * pH[pHo + u];
+          }
+        }
+      }
+    }
+    for (let l = 0; l < m; l++) for (let u = 0; u < h; u++) { cH[l * h + u] = H[l * h * h + u]; cC[l * h + u] = C[l * h * h + u]; }
+    let a = th[lay.oby];
+    const top = (m - 1) * h * h + (h - 1) * h;
+    for (let u = 0; u < h; u++) a += H[top + u] * th[lay.oV + u];
+    y[k] = sig(a);
+  }
+  return { s, y };
+}
+const MODELS = {
+  MLP: { size: c => c.p * c.h + 2 * c.h + 1, start: c => c.p, pred: predMLP },
+  PS: { size: c => c.p * c.h + c.h, start: c => c.p, pred: predPS },
+  SMN: { size: c => 2 * c.p, start: c => c.p, pred: predSMN },
+  DNM: { size: c => 2 * c.p * c.h + 3, start: c => c.p, pred: predDNM },
+  SRNN: { size: c => recLayout(1, c).size, start: c => c.p + c.h - 1, pred: (t, x, c) => predRec('SRNN', t, x, c) },
+  LSTM: { size: c => recLayout(4, c).size, start: c => c.p + c.h - 1, pred: (t, x, c) => predRec('LSTM', t, x, c) },
+  GRU: { size: c => recLayout(3, c).size, start: c => c.p + c.h - 1, pred: (t, x, c) => predRec('GRU', t, x, c) }
+};
+
+/* One PSO training run + test evaluation (one call of e.g. ffannpsotest.m). */
+function runTask(task) {
+  const M = MODELS[task.model], c = task.cfg, P = task.pso, R = rng(task.seed);
+  const x0 = task.series, n0 = x0.length, nt = task.ntest;
+  const ntr = n0 - nt, s = M.start(c);
+  if (ntr - s < 5) return { rmse: Infinity, mape: Infinity, mse: Infinity, iters: 0, seed: task.seed, skipped: true };
+  let mn = Infinity, mx = -Infinity;
+  for (let i = 0; i < ntr; i++) { if (x0[i] < mn) mn = x0[i]; if (x0[i] > mx) mx = x0[i]; }
+  const sc = (mx - mn) || 1;
+  const xn = new Float64Array(ntr);
+  for (let i = 0; i < ntr; i++) xn[i] = (x0[i] - mn) / sc;
+  const fit = th => {
+    const r = M.pred(th, xn, c), y = r.y;
+    if (!y.length) return Infinity;
+    let e = 0;
+    for (let k = 0; k < y.length; k++) { const d = y[k] - xn[r.s + k]; e += d * d; }
+    e /= y.length;
+    return Number.isFinite(e) ? e : Infinity;
+  };
+  const D = M.size(c), ps = P.ps, itr = P.itr, vmax = P.vmax;
+  const A = [], V = [], pid = [], fp = new Float64Array(ps);
+  const init = () => {
+    for (let k = 0; k < ps; k++) {
+      A[k] = A[k] || new Float64Array(D); V[k] = V[k] || new Float64Array(D);
+      for (let d = 0; d < D; d++) { A[k][d] = R(); V[k][d] = (2 * R() - 1) * vmax; }
+    }
+  };
+  init();
+  let gb = null, gf = Infinity;
+  for (let k = 0; k < ps; k++) {
+    fp[k] = fit(A[k]); pid[k] = Float64Array.from(A[k]);
+    if (fp[k] < gf) { gf = fp[k]; gb = Float64Array.from(A[k]); }
+  }
+  if (!gb) gb = Float64Array.from(A[0]);
+  let old = 1e6, kk = 0, cntR = 0, it = 0;
+  for (it = 1; it <= itr; it++) {
+    const w = (P.w1 - P.w2) * ((itr - it) / itr) + P.w2;
+    const c1 = (P.c1f - P.c1i) * (it / itr) + P.c1i;
+    const c2 = (P.c2f - P.c2i) * (it / itr) + P.c2i;
+    for (let k = 0; k < ps; k++) {
+      const a = A[k], v = V[k], pb = pid[k];
+      for (let d = 0; d < D; d++) {
+        let vv = v[d] * w + c1 * R() * (pb[d] - a[d]) + c2 * R() * (gb[d] - a[d]);
+        if (vv > vmax) vv = vmax; else if (vv < -vmax) vv = -vmax;
+        v[d] = vv; a[d] += vv;
+      }
+    }
+    cntR++;
+    if (cntR >= P.restart) { init(); cntR = 0; }
+    let bi = -1, bf = Infinity;
+    for (let k = 0; k < ps; k++) {
+      const f = fit(A[k]);
+      if (f < bf) { bf = f; bi = k; }
+      if (f <= fp[k]) { fp[k] = f; pid[k].set(A[k]); }
+    }
+    if (bi >= 0 && bf < gf) { gf = bf; gb = Float64Array.from(A[bi]); }
+    if (Number.isFinite(gf) && Math.abs((old - gf) / gf) < P.tol) kk++; else kk = 0;
+    if (kk > P.patience) break;
+    old = gf;
+  }
+  // Test-set evaluation: whole series scaled with TRAINING min/max, one-step-ahead forecasts.
+  const full = new Float64Array(n0 + 1);
+  for (let i = 0; i < n0; i++) full[i] = (x0[i] - mn) / sc;
+  const r = M.pred(gb, full, c);
+  const test = new Array(nt);
+  let se = 0, ae = 0, ape = 0, apen = 0, sm = 0, dh = 0;
+  for (let i = 0; i < nt; i++) {
+    const t = ntr + i, f = r.y[t - r.s] * sc + mn, a = x0[t], e = a - f;
+    test[i] = f;
+    se += e * e; ae += Math.abs(e);
+    if (a !== 0) { ape += Math.abs(e / a); apen++; }
+    const den = Math.abs(a) + Math.abs(f);
+    sm += den > 0 ? 2 * Math.abs(e) / den : 0;
+    // Directional accuracy: 'sign' for returns (sign of forecast vs. actual return),
+    // otherwise direction of change from the previous actual value.
+    if (task.da === 'sign') dh += Math.sign(a) === Math.sign(f) ? 1 : 0;
+    else { const pv = x0[t - 1]; dh += Math.sign(a - pv) === Math.sign(f - pv) ? 1 : 0; }
+  }
+  // MASE scale: in-sample MAE of the naive (random walk) forecast on the training part.
+  let q = 0;
+  for (let i = 1; i < ntr; i++) q += Math.abs(x0[i] - x0[i - 1]);
+  q /= (ntr - 1);
+  const next = r.y[n0 - r.s] * sc + mn;
+  return {
+    rmse: Math.sqrt(se / nt), mape: apen ? ape / apen : NaN, smape: sm / nt, mase: q > 0 ? (ae / nt) / q : NaN, da: dh / nt,
+    mse: gf, iters: Math.min(it, itr), seed: task.seed,
+    test: task.wantPred ? test : undefined, next: task.wantPred ? next : undefined
+  };
+}
+if (typeof WorkerGlobalScope !== 'undefined' && typeof self !== 'undefined' && self instanceof WorkerGlobalScope) {
+  self.onmessage = e => {
+    const { id, task } = e.data;
+    try { self.postMessage({ id, res: runTask(task) }); }
+    catch (err) { self.postMessage({ id, error: String(err && err.stack || err) }); }
+  };
+}
+if (typeof module !== 'undefined') module.exports = { runTask, MODELS, rng };
+
+</script>
+<script>
+{
+const DATA = {"Crude Oil":{"dates":["May 17, 2022","May 18, 2022","May 19, 2022","May 20, 2022","May 23, 2022","May 24, 2022","May 25, 2022","May 26, 2022","May 27, 2022","May 31, 2022","Jun 01, 2022","Jun 02, 2022","Jun 03, 2022","Jun 06, 2022","Jun 07, 2022","Jun 08, 2022","Jun 09, 2022","Jun 10, 2022","Jun 13, 2022","Jun 14, 2022","Jun 15, 2022","Jun 16, 2022","Jun 17, 2022","Jun 20, 2022","Jun 21, 2022","Jun 22, 2022","Jun 23, 2022","Jun 24, 2022","Jun 27, 2022","Jun 28, 2022","Jun 29, 2022","Jun 30, 2022","Jul 01, 2022","Jul 05, 2022","Jul 06, 2022","Jul 07, 2022","Jul 08, 2022","Jul 11, 2022","Jul 12, 2022","Jul 13, 2022","Jul 14, 2022","Jul 15, 2022","Jul 18, 2022","Jul 19, 2022","Jul 20, 2022","Jul 21, 2022","Jul 22, 2022","Jul 25, 2022","Jul 26, 2022","Jul 27, 2022","Jul 28, 2022","Jul 29, 2022","Aug 01, 2022","Aug 02, 2022","Aug 03, 2022","Aug 04, 2022","Aug 05, 2022","Aug 08, 2022","Aug 09, 2022","Aug 10, 2022","Aug 11, 2022","Aug 12, 2022","Aug 15, 2022","Aug 16, 2022","Aug 17, 2022","Aug 18, 2022","Aug 19, 2022","Aug 22, 2022","Aug 23, 2022","Aug 24, 2022","Aug 25, 2022","Aug 26, 2022","Aug 29, 2022","Aug 30, 2022","Aug 31, 2022","Sep 01, 2022","Sep 02, 2022","Sep 06, 2022","Sep 07, 2022","Sep 08, 2022","Sep 09, 2022","Sep 12, 2022","Sep 13, 2022","Sep 14, 2022","Sep 15, 2022","Sep 16, 2022","Sep 19, 2022","Sep 20, 2022","Sep 21, 2022","Sep 22, 2022","Sep 23, 2022","Sep 26, 2022","Sep 27, 2022","Sep 28, 2022","Sep 29, 2022","Sep 30, 2022","Oct 03, 2022","Oct 04, 2022","Oct 05, 2022","Oct 06, 2022","Oct 07, 2022","Oct 10, 2022","Oct 11, 2022","Oct 12, 2022","Oct 13, 2022","Oct 14, 2022","Oct 17, 2022","Oct 18, 2022","Oct 19, 2022","Oct 20, 2022","Oct 21, 2022","Oct 24, 2022","Oct 25, 2022","Oct 26, 2022","Oct 27, 2022","Oct 28, 2022","Oct 31, 2022","Nov 01, 2022","Nov 02, 2022","Nov 03, 2022","Nov 04, 2022","Nov 07, 2022","Nov 08, 2022","Nov 09, 2022","Nov 10, 2022","Nov 11, 2022","Nov 14, 2022","Nov 15, 2022","Nov 16, 2022","Nov 17, 2022","Nov 18, 2022","Nov 21, 2022","Nov 22, 2022","Nov 23, 2022","Nov 25, 2022","Nov 28, 2022","Nov 29, 2022","Nov 30, 2022","Dec 01, 2022","Dec 02, 2022","Dec 05, 2022","Dec 06, 2022","Dec 07, 2022","Dec 08, 2022","Dec 09, 2022","Dec 12, 2022","Dec 13, 2022","Dec 14, 2022","Dec 15, 2022","Dec 16, 2022","Dec 19, 2022","Dec 20, 2022","Dec 21, 2022","Dec 22, 2022","Dec 23, 2022","Dec 27, 2022","Dec 28, 2022","Dec 29, 2022","Dec 30, 2022","Jan 03, 2023","Jan 04, 2023","Jan 05, 2023","Jan 06, 2023","Jan 09, 2023","Jan 10, 2023","Jan 11, 2023","Jan 12, 2023","Jan 13, 2023","Jan 16, 2023","Jan 17, 2023","Jan 18, 2023","Jan 19, 2023","Jan 20, 2023","Jan 23, 2023","Jan 24, 2023","Jan 25, 2023","Jan 26, 2023","Jan 27, 2023","Jan 30, 2023","Jan 31, 2023","Feb 01, 2023","Feb 02, 2023","Feb 03, 2023","Feb 06, 2023","Feb 07, 2023","Feb 08, 2023","Feb 09, 2023","Feb 10, 2023","Feb 13, 2023","Feb 14, 2023","Feb 15, 2023","Feb 16, 2023","Feb 17, 2023","Feb 21, 2023","Feb 22, 2023","Feb 23, 2023","Feb 24, 2023","Feb 27, 2023","Feb 28, 2023","Mar 01, 2023","Mar 02, 2023","Mar 03, 2023","Mar 06, 2023","Mar 07, 2023","Mar 08, 2023","Mar 09, 2023","Mar 10, 2023","Mar 13, 2023","Mar 14, 2023","Mar 15, 2023","Mar 16, 2023","Mar 17, 2023","Mar 20, 2023","Mar 21, 2023","Mar 22, 2023","Mar 23, 2023","Mar 24, 2023","Mar 27, 2023","Mar 28, 2023","Mar 29, 2023","Mar 30, 2023","Mar 31, 2023","Apr 03, 2023","Apr 04, 2023","Apr 05, 2023","Apr 06, 2023","Apr 10, 2023","Apr 11, 2023","Apr 12, 2023","Apr 13, 2023","Apr 14, 2023","Apr 17, 2023","Apr 18, 2023","Apr 19, 2023","Apr 20, 2023","Apr 21, 2023","Apr 24, 2023","Apr 25, 2023","Apr 26, 2023","Apr 27, 2023","Apr 28, 2023","May 01, 2023","May 02, 2023","May 03, 2023","May 04, 2023","May 05, 2023","May 08, 2023","May 09, 2023","May 10, 2023","May 11, 2023","May 12, 2023","May 15, 2023","May 16, 2023","May 17, 2023"],"values":[112.4,109.59,112.21,113.23,110.29,109.77,110.33,114.09,115.07,114.67,115.26,116.87,118.87,118.5,119.41,122.11,121.51,120.67,120.93,118.93,115.31,117.59,109.56,110.27,110.65,106.19,104.27,107.62,109.57,111.76,109.78,105.76,108.43,99.5,98.53,102.73,104.79,104.09,95.84,96.3,95.78,97.59,102.6,104.22,102.26,96.35,94.7,96.7,94.98,97.26,96.42,98.62,93.89,94.42,90.66,88.54,89.01,90.76,90.5,91.93,94.34,92.09,89.41,86.53,88.11,90.5,90.77,90.23,93.74,94.89,92.52,93.06,97.01,91.64,89.55,86.61,86.87,86.88,81.94,83.54,86.79,87.78,87.31,88.48,85.1,85.11,85.73,84.45,82.94,83.49,78.74,76.71,78.5,82.15,81.23,79.49,83.63,86.52,87.76,88.45,92.64,91.13,89.35,87.27,89.11,85.61,85.46,82.82,85.55,85.98,85.05,84.58,85.32,87.91,89.08,87.9,86.53,88.37,90.0,88.17,92.61,91.79,88.91,85.83,86.47,88.96,85.87,86.92,85.59,81.64,80.08,79.73,80.95,77.94,76.28,77.24,78.2,80.55,81.22,79.98,76.93,74.25,72.01,71.46,71.02,73.17,75.39,77.28,76.11,74.29,75.19,76.09,78.29,77.49,79.56,79.53,78.96,78.4,80.26,76.93,72.84,73.67,73.77,74.63,75.12,77.41,78.39,79.86,78.85,80.18,79.48,80.33,81.31,81.62,80.13,80.15,81.01,79.68,77.9,78.87,76.41,75.88,73.39,74.11,77.14,78.47,78.06,79.72,80.14,79.06,78.59,78.49,76.34,76.16,73.95,75.39,76.32,75.68,77.05,77.69,78.16,79.68,80.46,77.58,76.66,75.72,76.68,74.8,71.33,67.61,68.35,66.74,67.64,69.33,70.9,69.96,69.26,72.81,73.2,72.97,74.37,75.67,80.42,80.71,80.61,80.7,79.74,81.53,83.26,82.16,82.52,80.83,80.86,79.16,77.29,77.87,78.76,77.07,74.3,74.76,76.78,75.66,71.66,68.6,68.56,71.34,73.16,73.71,72.56,70.87,70.04,71.11,70.86,70.36]},"Gold":{"dates":["May 17 2022","May 18 2022","May 19 2022","May 20 2022","May 23 2022","May 24 2022","May 25 2022","May 26 2022","May 27 2022","May 31 2022","Jun 01 2022","Jun 02 2022","Jun 03 2022","Jun 06 2022","Jun 07 2022","Jun 08 2022","Jun 09 2022","Jun 10 2022","Jun 13 2022","Jun 14 2022","Jun 15 2022","Jun 16 2022","Jun 17 2022","Jun 21 2022","Jun 22 2022","Jun 23 2022","Jun 24 2022","Jun 27 2022","Jun 28 2022","Jun 29 2022","Jun 30 2022","Jul 01 2022","Jul 05 2022","Jul 06 2022","Jul 07 2022","Jul 08 2022","Jul 11 2022","Jul 12 2022","Jul 13 2022","Jul 14 2022","Jul 15 2022","Jul 18 2022","Jul 19 2022","Jul 20 2022","Jul 21 2022","Jul 22 2022","Jul 25 2022","Jul 26 2022","Jul 27 2022","Jul 28 2022","Jul 29 2022","Aug 01 2022","Aug 02 2022","Aug 03 2022","Aug 04 2022","Aug 05 2022","Aug 08 2022","Aug 09 2022","Aug 10 2022","Aug 11 2022","Aug 12 2022","Aug 15 2022","Aug 16 2022","Aug 17 2022","Aug 18 2022","Aug 19 2022","Aug 22 2022","Aug 23 2022","Aug 24 2022","Aug 25 2022","Aug 26 2022","Aug 29 2022","Aug 30 2022","Aug 31 2022","Sep 01 2022","Sep 02 2022","Sep 06 2022","Sep 07 2022","Sep 08 2022","Sep 09 2022","Sep 12 2022","Sep 13 2022","Sep 14 2022","Sep 15 2022","Sep 16 2022","Sep 19 2022","Sep 20 2022","Sep 21 2022","Sep 22 2022","Sep 23 2022","Sep 26 2022","Sep 27 2022","Sep 28 2022","Sep 29 2022","Sep 30 2022","Oct 03 2022","Oct 04 2022","Oct 05 2022","Oct 06 2022","Oct 07 2022","Oct 10 2022","Oct 11 2022","Oct 12 2022","Oct 13 2022","Oct 14 2022","Oct 17 2022","Oct 18 2022","Oct 19 2022","Oct 20 2022","Oct 21 2022","Oct 24 2022","Oct 25 2022","Oct 26 2022","Oct 27 2022","Oct 28 2022","Oct 31 2022","Nov 01 2022","Nov 02 2022","Nov 03 2022","Nov 04 2022","Nov 07 2022","Nov 08 2022","Nov 09 2022","Nov 10 2022","Nov 11 2022","Nov 14 2022","Nov 15 2022","Nov 16 2022","Nov 17 2022","Nov 18 2022","Nov 21 2022","Nov 22 2022","Nov 23 2022","Nov 25 2022","Nov 28 2022","Nov 29 2022","Nov 30 2022","Dec 01 2022","Dec 02 2022","Dec 05 2022","Dec 06 2022","Dec 07 2022","Dec 08 2022","Dec 09 2022","Dec 12 2022","Dec 13 2022","Dec 14 2022","Dec 15 2022","Dec 16 2022","Dec 19 2022","Dec 20 2022","Dec 21 2022","Dec 22 2022","Dec 23 2022","Dec 27 2022","Dec 28 2022","Dec 29 2022","Dec 30 2022","Jan 03 2023","Jan 04 2023","Jan 05 2023","Jan 06 2023","Jan 09 2023","Jan 10 2023","Jan 11 2023","Jan 12 2023","Jan 13 2023","Jan 16 2023","Jan 17 2023","Jan 18 2023","Jan 19 2023","Jan 20 2023","Jan 23 2023","Jan 24 2023","Jan 25 2023","Jan 26 2023","Jan 27 2023","Jan 30 2023","Jan 31 2023","Feb 01 2023","Feb 02 2023","Feb 03 2023","Feb 06 2023","Feb 07 2023","Feb 08 2023","Feb 09 2023","Feb 10 2023","Feb 13 2023","Feb 14 2023","Feb 15 2023","Feb 16 2023","Feb 17 2023","Feb 21 2023","Feb 22 2023","Feb 23 2023","Feb 24 2023","Feb 27 2023","Feb 28 2023","Mar 01 2023","Mar 02 2023","Mar 03 2023","Mar 06 2023","Mar 07 2023","Mar 08 2023","Mar 09 2023","Mar 10 2023","Mar 13 2023","Mar 14 2023","Mar 15 2023","Mar 16 2023","Mar 17 2023","Mar 20 2023","Mar 21 2023","Mar 22 2023","Mar 23 2023","Mar 24 2023","Mar 27 2023","Mar 28 2023","Mar 29 2023","Mar 30 2023","Mar 31 2023","Apr 03 2023","Apr 04 2023","Apr 05 2023","Apr 06 2023","Apr 10 2023","Apr 11 2023","Apr 12 2023","Apr 13 2023","Apr 14 2023","Apr 17 2023","Apr 18 2023","Apr 19 2023","Apr 20 2023","Apr 21 2023","Apr 24 2023","Apr 25 2023","Apr 26 2023","Apr 27 2023","Apr 28 2023","May 01 2023","May 02 2023","May 03 2023","May 04 2023","May 05 2023","May 08 2023","May 09 2023","May 10 2023","May 11 2023","May 12 2023","May 15 2023","May 16 2023","May 17 2023"],"values":[1818.2,1815.9,1841.2,1841.8,1847.8,1865.1,1846.2,1847.4,1851.3,1842.7,1843.3,1866.5,1845.4,1839.2,1847.5,1851.9,1848.8,1871.5,1828.0,1809.5,1815.3,1845.7,1835.6,1834.6,1834.3,1825.7,1826.5,1820.9,1817.5,1813.7,1804.1,1798.9,1761.8,1734.9,1737.9,1740.6,1730.0,1723.3,1734.2,1704.5,1702.4,1709.2,1710.0,1699.5,1712.7,1727.1,1719.0,1717.7,1719.1,1750.3,1762.9,1769.0,1771.1,1758.0,1788.5,1772.9,1786.8,1794.0,1795.6,1789.7,1798.6,1781.4,1773.2,1760.3,1755.3,1747.6,1734.0,1746.8,1747.8,1757.7,1736.1,1736.6,1723.2,1712.8,1696.6,1709.8,1700.4,1715.3,1708.0,1716.2,1728.1,1705.0,1696.5,1665.4,1671.7,1666.2,1659.7,1664.6,1670.8,1645.3,1623.3,1626.7,1660.4,1658.5,1662.4,1692.9,1721.1,1711.4,1711.7,1700.5,1667.3,1678.7,1670.3,1670.0,1641.7,1657.0,1649.0,1627.5,1630.8,1651.0,1648.7,1652.8,1664.0,1660.7,1639.6,1635.9,1645.0,1645.7,1627.3,1672.5,1676.5,1712.1,1710.1,1750.3,1766.0,1773.6,1773.8,1773.0,1760.8,1751.9,1737.4,1738.3,1744.9,1753.3,1740.1,1748.4,1746.0,1801.1,1795.9,1767.4,1769.3,1785.5,1788.7,1798.1,1780.5,1813.9,1807.5,1777.2,1790.0,1787.7,1815.9,1815.9,1787.0,1795.9,1814.8,1807.9,1819.5,1819.7,1839.7,1852.8,1834.8,1864.2,1872.7,1871.6,1874.6,1895.5,1918.4,1912.4,1907.2,1904.4,1922.1,1926.4,1927.1,1933.9,1941.2,1929.1,1928.6,1922.9,1929.5,1927.8,1916.3,1862.9,1866.2,1871.7,1877.4,1866.2,1862.8,1851.9,1854.0,1834.2,1842.0,1840.4,1833.0,1832.0,1818.0,1808.8,1817.0,1828.9,1837.7,1833.5,1847.7,1847.9,1813.9,1812.7,1829.3,1862.0,1911.7,1906.2,1926.6,1919.0,1969.8,1979.2,1938.0,1946.8,1993.8,1982.1,1952.4,1972.4,1966.1,1980.3,1969.0,1983.9,2022.2,2020.9,2011.9,1989.1,2004.8,2010.9,2041.3,2002.2,1994.2,2007.4,1995.2,2007.6,1979.5,1989.1,1994.0,1985.7,1989.9,1990.1,1983.4,2014.3,2028.6,2048.0,2017.4,2026.3,2036.2,2030.5,2014.7,2014.5,2018.0,1988.4,1992.9]},"EUR-USD":{"dates":["May 17 2022","May 18 2022","May 19 2022","May 20 2022","May 23 2022","May 24 2022","May 25 2022","May 26 2022","May 27 2022","May 30 2022","May 31 2022","Jun 01 2022","Jun 02 2022","Jun 03 2022","Jun 06 2022","Jun 07 2022","Jun 08 2022","Jun 09 2022","Jun 10 2022","Jun 13 2022","Jun 14 2022","Jun 15 2022","Jun 16 2022","Jun 17 2022","Jun 20 2022","Jun 21 2022","Jun 22 2022","Jun 23 2022","Jun 24 2022","Jun 27 2022","Jun 28 2022","Jun 29 2022","Jun 30 2022","Jul 01 2022","Jul 04 2022","Jul 05 2022","Jul 06 2022","Jul 07 2022","Jul 08 2022","Jul 11 2022","Jul 12 2022","Jul 13 2022","Jul 14 2022","Jul 15 2022","Jul 18 2022","Jul 19 2022","Jul 20 2022","Jul 21 2022","Jul 22 2022","Jul 25 2022","Jul 26 2022","Jul 27 2022","Jul 28 2022","Jul 29 2022","Aug 01 2022","Aug 02 2022","Aug 03 2022","Aug 04 2022","Aug 05 2022","Aug 08 2022","Aug 09 2022","Aug 10 2022","Aug 11 2022","Aug 12 2022","Aug 15 2022","Aug 16 2022","Aug 17 2022","Aug 18 2022","Aug 19 2022","Aug 22 2022","Aug 23 2022","Aug 24 2022","Aug 25 2022","Aug 26 2022","Aug 29 2022","Aug 30 2022","Aug 31 2022","Sep 01 2022","Sep 02 2022","Sep 05 2022","Sep 06 2022","Sep 07 2022","Sep 08 2022","Sep 09 2022","Sep 12 2022","Sep 13 2022","Sep 14 2022","Sep 15 2022","Sep 16 2022","Sep 19 2022","Sep 20 2022","Sep 21 2022","Sep 22 2022","Sep 23 2022","Sep 26 2022","Sep 27 2022","Sep 28 2022","Sep 29 2022","Sep 30 2022","Oct 03 2022","Oct 04 2022","Oct 05 2022","Oct 06 2022","Oct 07 2022","Oct 10 2022","Oct 11 2022","Oct 12 2022","Oct 13 2022","Oct 14 2022","Oct 17 2022","Oct 18 2022","Oct 19 2022","Oct 20 2022","Oct 21 2022","Oct 24 2022","Oct 25 2022","Oct 26 2022","Oct 27 2022","Oct 28 2022","Oct 31 2022","Nov 01 2022","Nov 02 2022","Nov 03 2022","Nov 04 2022","Nov 07 2022","Nov 08 2022","Nov 09 2022","Nov 10 2022","Nov 11 2022","Nov 14 2022","Nov 15 2022","Nov 16 2022","Nov 17 2022","Nov 18 2022","Nov 21 2022","Nov 22 2022","Nov 23 2022","Nov 24 2022","Nov 25 2022","Nov 28 2022","Nov 29 2022","Nov 30 2022","Dec 01 2022","Dec 02 2022","Dec 05 2022","Dec 06 2022","Dec 07 2022","Dec 08 2022","Dec 09 2022","Dec 12 2022","Dec 13 2022","Dec 14 2022","Dec 15 2022","Dec 16 2022","Dec 19 2022","Dec 20 2022","Dec 21 2022","Dec 22 2022","Dec 23 2022","Dec 26 2022","Dec 27 2022","Dec 28 2022","Dec 29 2022","Dec 30 2022","Jan 02 2023","Jan 03 2023","Jan 04 2023","Jan 05 2023","Jan 06 2023","Jan 09 2023","Jan 10 2023","Jan 11 2023","Jan 12 2023","Jan 13 2023","Jan 16 2023","Jan 17 2023","Jan 18 2023","Jan 19 2023","Jan 20 2023","Jan 23 2023","Jan 24 2023","Jan 25 2023","Jan 26 2023","Jan 27 2023","Jan 30 2023","Jan 31 2023","Feb 01 2023","Feb 02 2023","Feb 03 2023","Feb 06 2023","Feb 07 2023","Feb 08 2023","Feb 09 2023","Feb 10 2023","Feb 13 2023","Feb 14 2023","Feb 15 2023","Feb 16 2023","Feb 17 2023","Feb 20 2023","Feb 21 2023","Feb 22 2023","Feb 23 2023","Feb 24 2023","Feb 27 2023","Feb 28 2023","Mar 01 2023","Mar 02 2023","Mar 03 2023","Mar 06 2023","Mar 07 2023","Mar 08 2023","Mar 09 2023","Mar 10 2023","Mar 13 2023","Mar 14 2023","Mar 15 2023","Mar 16 2023","Mar 17 2023","Mar 20 2023","Mar 21 2023","Mar 22 2023","Mar 23 2023","Mar 24 2023","Mar 27 2023","Mar 28 2023","Mar 29 2023","Mar 30 2023","Mar 31 2023","Apr 03 2023","Apr 04 2023","Apr 05 2023","Apr 06 2023","Apr 07 2023","Apr 10 2023","Apr 11 2023","Apr 12 2023","Apr 13 2023","Apr 14 2023","Apr 17 2023","Apr 18 2023","Apr 19 2023","Apr 20 2023","Apr 21 2023","Apr 24 2023","Apr 25 2023","Apr 26 2023","Apr 27 2023","Apr 28 2023","May 01 2023","May 02 2023","May 03 2023","May 04 2023","May 05 2023","May 08 2023","May 09 2023","May 10 2023","May 11 2023","May 12 2023","May 15 2023","May 16 2023","May 17 2023"],"values":[1.0439,1.0548,1.0473,1.0579,1.057,1.0682,1.0737,1.0687,1.0733,1.0731,1.0774,1.0734,1.0654,1.0751,1.0726,1.0691,1.0699,1.0718,1.0619,1.049,1.0415,1.0441,1.0456,1.0547,1.0491,1.0521,1.0533,1.0564,1.052,1.0566,1.0581,1.0524,1.0447,1.0478,1.0434,1.0433,1.0258,1.0186,1.017,1.0166,1.0048,1.0033,1.0033,1.0026,1.0096,1.0145,1.0231,1.0183,1.0221,1.02,1.0225,1.013,1.0209,1.0192,1.0208,1.0261,1.0156,1.0158,1.0248,1.0171,1.0198,1.0208,1.0301,1.0317,1.0256,1.0162,1.0171,1.018,1.009,1.0035,0.9939,0.9967,0.9969,0.9971,0.9939,1.0014,1.0025,1.0039,0.9952,0.9909,0.9952,0.9898,0.9996,1.0012,1.0071,1.013,0.9982,0.9984,0.9988,1.0022,1.003,0.9971,0.9831,0.9842,0.969,0.9624,0.9596,0.9708,0.983,0.9793,0.9832,0.9984,0.9911,0.9789,0.9735,0.971,0.97,0.9708,0.9751,0.9739,0.9846,0.9864,0.9766,0.9779,0.986,0.9887,0.9964,1.0092,0.9968,0.9955,0.9886,0.9878,0.9814,0.975,0.9929,1.0019,1.0081,1.002,1.0192,1.0329,1.0319,1.0358,1.0395,1.0362,1.0331,1.0246,1.0311,1.0416,1.0408,1.0368,1.0346,1.0324,1.0425,1.0528,1.0544,1.0497,1.0469,1.0513,1.056,1.0522,1.0542,1.0627,1.0676,1.0641,1.0585,1.0615,1.0627,1.061,1.0603,1.0668,1.064,1.0637,1.0629,1.0661,1.071,1.0678,1.0547,1.0606,1.0522,1.0656,1.0733,1.0739,1.0766,1.086,1.0825,1.083,1.0793,1.0798,1.0834,1.0865,1.0874,1.0888,1.0922,1.0894,1.0871,1.0851,1.0861,1.1013,1.0905,1.0791,1.0731,1.073,1.0716,1.0742,1.0678,1.073,1.0736,1.0692,1.0666,1.0684,1.0683,1.0652,1.0606,1.0598,1.0555,1.0611,1.0577,1.0669,1.06,1.0626,1.0688,1.0551,1.055,1.0585,1.0684,1.0725,1.0728,1.0583,1.0614,1.0679,1.0719,1.0774,1.087,1.0835,1.0778,1.0807,1.084,1.0844,1.0905,1.0803,1.0912,1.096,1.0903,1.092,1.0914,1.0869,1.0918,1.1,1.1055,1.0987,1.0925,1.0975,1.0952,1.0971,1.0992,1.1059,1.0978,1.1047,1.1032,1.1011,1.0969,1.1011,1.1069,1.1023,1.1019,1.0996,1.0965,1.0984,1.0912,1.0853,1.0874,1.0855]},"USD-GBP":{"dates":["May 17 2022","May 18 2022","May 19 2022","May 20 2022","May 23 2022","May 24 2022","May 25 2022","May 26 2022","May 27 2022","May 30 2022","May 31 2022","Jun 01 2022","Jun 02 2022","Jun 03 2022","Jun 06 2022","Jun 07 2022","Jun 08 2022","Jun 09 2022","Jun 10 2022","Jun 13 2022","Jun 14 2022","Jun 15 2022","Jun 16 2022","Jun 17 2022","Jun 20 2022","Jun 21 2022","Jun 22 2022","Jun 23 2022","Jun 24 2022","Jun 27 2022","Jun 28 2022","Jun 29 2022","Jun 30 2022","Jul 01 2022","Jul 04 2022","Jul 05 2022","Jul 06 2022","Jul 07 2022","Jul 08 2022","Jul 11 2022","Jul 12 2022","Jul 13 2022","Jul 14 2022","Jul 15 2022","Jul 18 2022","Jul 19 2022","Jul 20 2022","Jul 21 2022","Jul 22 2022","Jul 25 2022","Jul 26 2022","Jul 27 2022","Jul 28 2022","Jul 29 2022","Aug 01 2022","Aug 02 2022","Aug 03 2022","Aug 04 2022","Aug 05 2022","Aug 08 2022","Aug 09 2022","Aug 10 2022","Aug 11 2022","Aug 12 2022","Aug 15 2022","Aug 16 2022","Aug 17 2022","Aug 18 2022","Aug 19 2022","Aug 22 2022","Aug 23 2022","Aug 24 2022","Aug 25 2022","Aug 26 2022","Aug 29 2022","Aug 30 2022","Aug 31 2022","Sep 01 2022","Sep 02 2022","Sep 05 2022","Sep 06 2022","Sep 07 2022","Sep 08 2022","Sep 09 2022","Sep 12 2022","Sep 13 2022","Sep 14 2022","Sep 15 2022","Sep 16 2022","Sep 19 2022","Sep 20 2022","Sep 21 2022","Sep 22 2022","Sep 23 2022","Sep 26 2022","Sep 27 2022","Sep 28 2022","Sep 29 2022","Sep 30 2022","Oct 03 2022","Oct 04 2022","Oct 05 2022","Oct 06 2022","Oct 07 2022","Oct 10 2022","Oct 11 2022","Oct 12 2022","Oct 13 2022","Oct 14 2022","Oct 17 2022","Oct 18 2022","Oct 19 2022","Oct 20 2022","Oct 21 2022","Oct 24 2022","Oct 25 2022","Oct 26 2022","Oct 27 2022","Oct 28 2022","Oct 31 2022","Nov 01 2022","Nov 02 2022","Nov 03 2022","Nov 04 2022","Nov 07 2022","Nov 08 2022","Nov 09 2022","Nov 10 2022","Nov 11 2022","Nov 14 2022","Nov 15 2022","Nov 16 2022","Nov 17 2022","Nov 18 2022","Nov 21 2022","Nov 22 2022","Nov 23 2022","Nov 24 2022","Nov 25 2022","Nov 28 2022","Nov 29 2022","Nov 30 2022","Dec 01 2022","Dec 02 2022","Dec 05 2022","Dec 06 2022","Dec 07 2022","Dec 08 2022","Dec 09 2022","Dec 12 2022","Dec 13 2022","Dec 14 2022","Dec 15 2022","Dec 16 2022","Dec 19 2022","Dec 20 2022","Dec 21 2022","Dec 22 2022","Dec 23 2022","Dec 26 2022","Dec 27 2022","Dec 28 2022","Dec 29 2022","Dec 30 2022","Jan 02 2023","Jan 03 2023","Jan 04 2023","Jan 05 2023","Jan 06 2023","Jan 09 2023","Jan 10 2023","Jan 11 2023","Jan 12 2023","Jan 13 2023","Jan 16 2023","Jan 17 2023","Jan 18 2023","Jan 19 2023","Jan 20 2023","Jan 23 2023","Jan 24 2023","Jan 25 2023","Jan 26 2023","Jan 27 2023","Jan 30 2023","Jan 31 2023","Feb 01 2023","Feb 02 2023","Feb 03 2023","Feb 06 2023","Feb 07 2023","Feb 08 2023","Feb 09 2023","Feb 10 2023","Feb 13 2023","Feb 14 2023","Feb 15 2023","Feb 16 2023","Feb 17 2023","Feb 20 2023","Feb 21 2023","Feb 22 2023","Feb 23 2023","Feb 24 2023","Feb 27 2023","Feb 28 2023","Mar 01 2023","Mar 02 2023","Mar 03 2023","Mar 06 2023","Mar 07 2023","Mar 08 2023","Mar 09 2023","Mar 10 2023","Mar 13 2023","Mar 14 2023","Mar 15 2023","Mar 16 2023","Mar 17 2023","Mar 20 2023","Mar 21 2023","Mar 22 2023","Mar 23 2023","Mar 24 2023","Mar 27 2023","Mar 28 2023","Mar 29 2023","Mar 30 2023","Mar 31 2023","Apr 03 2023","Apr 04 2023","Apr 05 2023","Apr 06 2023","Apr 07 2023","Apr 10 2023","Apr 11 2023","Apr 12 2023","Apr 13 2023","Apr 14 2023","Apr 17 2023","Apr 18 2023","Apr 19 2023","Apr 20 2023","Apr 21 2023","Apr 24 2023","Apr 25 2023","Apr 26 2023","Apr 27 2023","Apr 28 2023","May 01 2023","May 02 2023","May 03 2023","May 04 2023","May 05 2023","May 08 2023","May 09 2023","May 10 2023","May 11 2023","May 12 2023","May 15 2023","May 16 2023","May 17 2023"],"values":[1.2325,1.2484,1.2346,1.2462,1.2504,1.2568,1.2543,1.2586,1.2617,1.2628,1.2647,1.2609,1.2483,1.2579,1.2492,1.2523,1.2587,1.254,1.2493,1.2275,1.2145,1.2013,1.2174,1.2355,1.2228,1.2252,1.2267,1.2251,1.2261,1.2282,1.2267,1.219,1.2132,1.2161,1.2103,1.2114,1.1949,1.1923,1.2028,1.2017,1.1901,1.1878,1.1864,1.184,1.1888,1.1948,1.2004,1.1972,1.1996,1.1987,1.2055,1.2037,1.2163,1.2173,1.2167,1.2254,1.2143,1.2138,1.2158,1.206,1.2085,1.2074,1.2213,1.2196,1.2128,1.2057,1.2098,1.2045,1.1933,1.1818,1.1767,1.1833,1.1792,1.1824,1.1695,1.1723,1.166,1.1599,1.1549,1.1475,1.1566,1.1512,1.152,1.1522,1.1619,1.169,1.1506,1.1545,1.1453,1.1433,1.1443,1.1381,1.1256,1.1264,1.0797,1.0773,1.0728,1.0836,1.1169,1.1141,1.1334,1.1451,1.1355,1.1162,1.1073,1.1076,1.0968,1.1106,1.1304,1.1244,1.1354,1.1344,1.1211,1.1221,1.1345,1.1308,1.1462,1.1638,1.1566,1.1596,1.1468,1.1489,1.1384,1.1171,1.1332,1.1518,1.1553,1.1368,1.1696,1.1799,1.1752,1.188,1.1915,1.186,1.1886,1.1828,1.1895,1.2074,1.2113,1.2055,1.196,1.1947,1.2077,1.2259,1.2297,1.2192,1.2133,1.2212,1.2236,1.2239,1.2271,1.2357,1.2419,1.2189,1.216,1.2153,1.2189,1.2077,1.204,1.206,1.2084,1.2027,1.2028,1.2056,1.212,1.2063,1.197,1.2057,1.1912,1.2116,1.2185,1.2155,1.216,1.2218,1.2227,1.2208,1.2285,1.2348,1.2393,1.2406,1.238,1.2329,1.2412,1.2415,1.24,1.2354,1.2309,1.239,1.2223,1.2045,1.2027,1.2055,1.2071,1.2117,1.2052,1.2152,1.2174,1.204,1.1975,1.203,1.2039,1.2109,1.205,1.2018,1.1952,1.2062,1.2034,1.203,1.1952,1.2028,1.2026,1.1828,1.185,1.1923,1.2079,1.2171,1.2152,1.2069,1.211,1.2188,1.2276,1.2225,1.228,1.2282,1.2246,1.2298,1.233,1.2314,1.2387,1.2287,1.2423,1.2498,1.2463,1.2439,1.2432,1.2392,1.2431,1.2493,1.2525,1.24,1.2375,1.2425,1.2429,1.2441,1.245,1.25,1.2415,1.2471,1.2498,1.2558,1.2486,1.2477,1.2569,1.2583,1.2631,1.2613,1.2625,1.2627,1.2508,1.2451,1.2525,1.2454]},"S&P Future":{"dates":["May 17 2022","May 18 2022","May 19 2022","May 20 2022","May 23 2022","May 24 2022","May 25 2022","May 26 2022","May 27 2022","May 31 2022","Jun 01 2022","Jun 02 2022","Jun 03 2022","Jun 06 2022","Jun 07 2022","Jun 08 2022","Jun 09 2022","Jun 10 2022","Jun 13 2022","Jun 14 2022","Jun 15 2022","Jun 16 2022","Jun 17 2022","Jun 20 2022","Jun 21 2022","Jun 22 2022","Jun 23 2022","Jun 24 2022","Jun 27 2022","Jun 28 2022","Jun 29 2022","Jun 30 2022","Jul 01 2022","Jul 05 2022","Jul 06 2022","Jul 07 2022","Jul 08 2022","Jul 11 2022","Jul 12 2022","Jul 13 2022","Jul 14 2022","Jul 15 2022","Jul 18 2022","Jul 19 2022","Jul 20 2022","Jul 21 2022","Jul 22 2022","Jul 25 2022","Jul 26 2022","Jul 27 2022","Jul 28 2022","Jul 29 2022","Aug 01 2022","Aug 02 2022","Aug 03 2022","Aug 04 2022","Aug 05 2022","Aug 08 2022","Aug 09 2022","Aug 10 2022","Aug 11 2022","Aug 12 2022","Aug 15 2022","Aug 16 2022","Aug 17 2022","Aug 18 2022","Aug 19 2022","Aug 22 2022","Aug 23 2022","Aug 24 2022","Aug 25 2022","Aug 26 2022","Aug 29 2022","Aug 30 2022","Aug 31 2022","Sep 01 2022","Sep 02 2022","Sep 06 2022","Sep 07 2022","Sep 08 2022","Sep 09 2022","Sep 12 2022","Sep 13 2022","Sep 14 2022","Sep 15 2022","Sep 16 2022","Sep 19 2022","Sep 20 2022","Sep 21 2022","Sep 22 2022","Sep 23 2022","Sep 26 2022","Sep 27 2022","Sep 28 2022","Sep 29 2022","Sep 30 2022","Oct 03 2022","Oct 04 2022","Oct 05 2022","Oct 06 2022","Oct 07 2022","Oct 10 2022","Oct 11 2022","Oct 12 2022","Oct 13 2022","Oct 14 2022","Oct 17 2022","Oct 18 2022","Oct 19 2022","Oct 20 2022","Oct 21 2022","Oct 24 2022","Oct 25 2022","Oct 26 2022","Oct 27 2022","Oct 28 2022","Oct 31 2022","Nov 01 2022","Nov 02 2022","Nov 03 2022","Nov 04 2022","Nov 07 2022","Nov 08 2022","Nov 09 2022","Nov 10 2022","Nov 11 2022","Nov 14 2022","Nov 15 2022","Nov 16 2022","Nov 17 2022","Nov 18 2022","Nov 21 2022","Nov 22 2022","Nov 23 2022","Nov 25 2022","Nov 28 2022","Nov 29 2022","Nov 30 2022","Dec 01 2022","Dec 02 2022","Dec 05 2022","Dec 06 2022","Dec 07 2022","Dec 08 2022","Dec 09 2022","Dec 12 2022","Dec 13 2022","Dec 14 2022","Dec 15 2022","Dec 16 2022","Dec 19 2022","Dec 20 2022","Dec 21 2022","Dec 22 2022","Dec 23 2022","Dec 27 2022","Dec 28 2022","Dec 29 2022","Dec 30 2022","Jan 03 2023","Jan 04 2023","Jan 05 2023","Jan 06 2023","Jan 09 2023","Jan 10 2023","Jan 11 2023","Jan 12 2023","Jan 13 2023","Jan 16 2023","Jan 17 2023","Jan 18 2023","Jan 19 2023","Jan 20 2023","Jan 23 2023","Jan 24 2023","Jan 25 2023","Jan 26 2023","Jan 27 2023","Jan 30 2023","Jan 31 2023","Feb 01 2023","Feb 02 2023","Feb 03 2023","Feb 06 2023","Feb 07 2023","Feb 08 2023","Feb 09 2023","Feb 10 2023","Feb 13 2023","Feb 14 2023","Feb 15 2023","Feb 16 2023","Feb 17 2023","Feb 21 2023","Feb 22 2023","Feb 23 2023","Feb 24 2023","Feb 27 2023","Feb 28 2023","Mar 01 2023","Mar 02 2023","Mar 03 2023","Mar 06 2023","Mar 07 2023","Mar 08 2023","Mar 09 2023","Mar 10 2023","Mar 13 2023","Mar 14 2023","Mar 15 2023","Mar 16 2023","Mar 17 2023","Mar 20 2023","Mar 21 2023","Mar 22 2023","Mar 23 2023","Mar 24 2023","Mar 27 2023","Mar 28 2023","Mar 29 2023","Mar 30 2023","Mar 31 2023","Apr 03 2023","Apr 04 2023","Apr 05 2023","Apr 06 2023","Apr 10 2023","Apr 11 2023","Apr 12 2023","Apr 13 2023","Apr 14 2023","Apr 17 2023","Apr 18 2023","Apr 19 2023","Apr 20 2023","Apr 21 2023","Apr 24 2023","Apr 25 2023","Apr 26 2023","Apr 27 2023","Apr 28 2023","May 01 2023","May 02 2023","May 03 2023","May 04 2023","May 05 2023","May 08 2023","May 09 2023","May 10 2023","May 11 2023","May 12 2023","May 15 2023","May 16 2023","May 17 2023"],"values":[4084.75,3922.75,3897.75,3899.5,3971.75,3940.5,3976.75,4055.75,4155.75,4131.25,4099.0,4175.25,4107.0,4120.5,4158.75,4114.0,4016.25,3899.0,3750.5,3736.75,3789.25,3668.25,3663.76,3716.0,3767.75,3762.75,3799.75,3916.25,3903.75,3825.5,3821.25,3789.5,3827.25,3834.0,3848.25,3905.0,3901.25,3856.75,3823.75,3804.5,3793.25,3865.0,3833.75,3937.5,3962.5,4001.25,3965.0,3970.0,3923.25,4024.5,4073.5,4133.5,4120.5,4093.75,4156.25,4152.25,4146.75,4141.75,4124.5,4210.0,4209.75,4281.0,4298.25,4307.75,4276.75,4286.5,4231.5,4141.25,4130.5,4142.75,4201.0,4059.5,4031.25,3987.5,3956.5,3968.75,3924.5,3910.5,3980.0,4005.5,4067.25,4110.75,3931.25,3947.5,3902.0,3871.24,3917.25,3872.75,3806.25,3772.0,3709.0,3670.0,3661.0,3732.0,3654.25,3601.5,3690.25,3803.25,3794.0,3756.75,3653.25,3625.25,3599.25,3588.5,3681.75,3597.5,3689.25,3732.75,3707.25,3675.25,3764.0,3809.25,3870.25,3841.0,3819.5,3911.25,3883.0,3866.0,3768.75,3727.75,3779.5,3815.25,3835.25,3755.5,3961.0,4000.25,3966.0,3999.5,3968.5,3955.25,3974.0,3958.0,4010.25,4033.0,4032.5,3970.25,3962.0,4081.25,4081.75,4075.5,4003.25,3945.0,3936.75,3965.75,3936.25,3991.75,4022.25,3998.0,3897.0,3871.47,3845.5,3849.25,3905.75,3849.25,3869.75,3855.0,3807.5,3871.75,3861.0,3846.0,3874.5,3829.0,3915.5,3913.75,3940.75,3990.0,4003.5,4018.25,4009.75,4009.5,3945.75,3915.5,3988.5,4036.5,4032.75,4032.0,4075.5,4084.25,4032.5,4090.0,4132.25,4191.5,4147.75,4123.5,4175.75,4130.5,4091.75,4099.75,4147.25,4145.5,4158.25,4099.75,4087.5,4005.75,3999.0,4018.75,3975.75,3988.0,3975.5,3956.5,3984.75,4049.75,4052.5,3989.75,3995.0,3920.0,3862.75,3856.75,3920.5,3892.75,3960.5,3957.05,3983.0,4035.75,3970.5,3978.0,4001.25,4007.25,4001.5,4057.5,4080.0,4137.75,4153.75,4129.0,4117.25,4132.0,4136.25,4136.5,4119.0,4172.75,4163.75,4176.75,4180.0,4178.5,4152.5,4156.75,4159.5,4093.25,4076.0,4153.75,4188.5,4185.75,4136.75,4107.5,4075.75,4150.25,4152.75,4134.0,4152.0,4143.75,4138.0,4150.0,4123.0,4128.0]},"Dow Future":{"dates":["May 17 2022","May 18 2022","May 19 2022","May 20 2022","May 23 2022","May 24 2022","May 25 2022","May 26 2022","May 27 2022","May 31 2022","Jun 01 2022","Jun 02 2022","Jun 03 2022","Jun 06 2022","Jun 07 2022","Jun 08 2022","Jun 09 2022","Jun 10 2022","Jun 13 2022","Jun 14 2022","Jun 15 2022","Jun 16 2022","Jun 17 2022","Jun 20 2022","Jun 21 2022","Jun 22 2022","Jun 23 2022","Jun 24 2022","Jun 27 2022","Jun 28 2022","Jun 29 2022","Jun 30 2022","Jul 01 2022","Jul 05 2022","Jul 06 2022","Jul 07 2022","Jul 08 2022","Jul 11 2022","Jul 12 2022","Jul 13 2022","Jul 14 2022","Jul 15 2022","Jul 18 2022","Jul 19 2022","Jul 20 2022","Jul 21 2022","Jul 22 2022","Jul 25 2022","Jul 26 2022","Jul 27 2022","Jul 28 2022","Jul 29 2022","Aug 01 2022","Aug 02 2022","Aug 03 2022","Aug 04 2022","Aug 05 2022","Aug 08 2022","Aug 09 2022","Aug 10 2022","Aug 11 2022","Aug 12 2022","Aug 15 2022","Aug 16 2022","Aug 17 2022","Aug 18 2022","Aug 19 2022","Aug 22 2022","Aug 23 2022","Aug 24 2022","Aug 25 2022","Aug 26 2022","Aug 29 2022","Aug 30 2022","Aug 31 2022","Sep 01 2022","Sep 02 2022","Sep 06 2022","Sep 07 2022","Sep 08 2022","Sep 09 2022","Sep 12 2022","Sep 13 2022","Sep 14 2022","Sep 15 2022","Sep 16 2022","Sep 19 2022","Sep 20 2022","Sep 21 2022","Sep 22 2022","Sep 23 2022","Sep 26 2022","Sep 27 2022","Sep 28 2022","Sep 29 2022","Sep 30 2022","Oct 03 2022","Oct 04 2022","Oct 05 2022","Oct 06 2022","Oct 07 2022","Oct 10 2022","Oct 11 2022","Oct 12 2022","Oct 13 2022","Oct 14 2022","Oct 17 2022","Oct 18 2022","Oct 19 2022","Oct 20 2022","Oct 21 2022","Oct 24 2022","Oct 25 2022","Oct 26 2022","Oct 27 2022","Oct 28 2022","Oct 31 2022","Nov 01 2022","Nov 02 2022","Nov 03 2022","Nov 04 2022","Nov 07 2022","Nov 08 2022","Nov 09 2022","Nov 10 2022","Nov 11 2022","Nov 14 2022","Nov 15 2022","Nov 16 2022","Nov 17 2022","Nov 18 2022","Nov 21 2022","Nov 22 2022","Nov 23 2022","Nov 25 2022","Nov 28 2022","Nov 29 2022","Nov 30 2022","Dec 01 2022","Dec 02 2022","Dec 05 2022","Dec 06 2022","Dec 07 2022","Dec 08 2022","Dec 09 2022","Dec 12 2022","Dec 13 2022","Dec 14 2022","Dec 15 2022","Dec 16 2022","Dec 19 2022","Dec 20 2022","Dec 21 2022","Dec 22 2022","Dec 23 2022","Dec 27 2022","Dec 28 2022","Dec 29 2022","Dec 30 2022","Jan 03 2023","Jan 04 2023","Jan 05 2023","Jan 06 2023","Jan 09 2023","Jan 10 2023","Jan 11 2023","Jan 12 2023","Jan 13 2023","Jan 16 2023","Jan 17 2023","Jan 18 2023","Jan 19 2023","Jan 20 2023","Jan 23 2023","Jan 24 2023","Jan 25 2023","Jan 26 2023","Jan 27 2023","Jan 30 2023","Jan 31 2023","Feb 01 2023","Feb 02 2023","Feb 03 2023","Feb 06 2023","Feb 07 2023","Feb 08 2023","Feb 09 2023","Feb 10 2023","Feb 13 2023","Feb 14 2023","Feb 15 2023","Feb 16 2023","Feb 17 2023","Feb 21 2023","Feb 22 2023","Feb 23 2023","Feb 24 2023","Feb 27 2023","Feb 28 2023","Mar 01 2023","Mar 02 2023","Mar 03 2023","Mar 06 2023","Mar 07 2023","Mar 08 2023","Mar 09 2023","Mar 10 2023","Mar 13 2023","Mar 14 2023","Mar 15 2023","Mar 16 2023","Mar 17 2023","Mar 20 2023","Mar 21 2023","Mar 22 2023","Mar 23 2023","Mar 24 2023","Mar 27 2023","Mar 28 2023","Mar 29 2023","Mar 30 2023","Mar 31 2023","Apr 03 2023","Apr 04 2023","Apr 05 2023","Apr 06 2023","Apr 10 2023","Apr 11 2023","Apr 12 2023","Apr 13 2023","Apr 14 2023","Apr 17 2023","Apr 18 2023","Apr 19 2023","Apr 20 2023","Apr 21 2023","Apr 24 2023","Apr 25 2023","Apr 26 2023","Apr 27 2023","Apr 28 2023","May 01 2023","May 02 2023","May 03 2023","May 04 2023","May 05 2023","May 08 2023","May 09 2023","May 10 2023","May 11 2023","May 12 2023","May 15 2023","May 16 2023","May 17 2023"],"values":[32581.0,31440.0,31202.0,31213.0,31839.0,31880.0,32076.0,32600.0,33158.0,32971.0,32798.0,33223.0,32888.0,32912.0,33165.0,32889.0,32263.0,31388.0,30527.0,30375.0,30661.0,29928.0,29806.19,30148.0,30525.0,30471.0,30672.0,31487.0,31421.0,30933.0,30999.0,30781.0,31061.0,30936.0,31013.0,31367.0,31310.0,31140.0,30966.0,30758.0,30604.0,31247.0,31047.0,31791.0,31853.0,32007.0,31875.0,31967.0,31732.0,32172.0,32490.0,32825.0,32767.0,32365.0,32770.0,32681.0,32757.0,32792.0,32737.0,33260.0,33304.0,33718.0,33873.0,34118.0,33963.0,33981.0,33706.0,33056.0,32901.0,32958.0,33273.0,32263.0,32075.0,31775.0,31532.0,31663.0,31312.0,31166.0,31577.0,31766.0,32164.0,32386.0,31103.0,31149.0,30974.0,30645.2,31117.0,30801.0,30282.0,30149.0,29669.0,29343.0,29203.0,29750.0,29285.0,28801.0,29538.0,30365.0,30310.0,29982.0,29353.0,29260.0,29266.0,29261.0,30091.0,29708.0,30230.0,30576.0,30460.0,30353.0,31123.0,31545.0,31877.0,31872.0,32074.0,32896.0,32775.0,32685.0,32178.0,32017.0,32428.0,32838.0,33175.0,32527.0,33712.0,33763.0,33561.0,33605.0,33591.0,33581.0,33775.0,33735.0,34126.0,34211.0,34356.0,33871.0,33857.0,34599.0,34429.0,34459.0,33986.0,33633.0,33625.0,33803.0,33498.0,34017.0,34133.0,33993.0,33212.0,32966.46,32973.0,33053.0,33569.0,33208.0,33375.0,33416.0,33046.0,33375.0,33285.0,33278.0,33416.0,33070.0,33772.0,33670.0,33849.0,34110.0,34319.0,34416.0,34378.0,34020.0,33386.0,33139.0,33474.0,33727.0,33826.0,33823.0,34023.0,34046.0,33785.0,34156.0,34148.0,34097.0,33962.0,33934.0,34206.0,33995.0,33734.0,33895.0,34268.0,34121.0,34174.0,33739.0,33866.0,33162.0,33079.0,33182.0,32826.0,32909.0,32682.0,32693.0,33018.0,33414.0,33451.0,32864.0,32813.0,32259.0,31918.0,31830.0,32161.0,31872.0,32249.0,32106.3,32456.0,32774.0,32258.0,32319.0,32434.0,32631.0,32588.0,32903.0,33044.0,33460.0,33786.0,33577.0,33656.0,33659.0,33751.0,33852.0,33813.0,34190.0,34037.0,34129.0,34124.0,34033.0,33909.0,33950.0,34001.0,33652.0,33424.0,33929.0,34200.0,34152.0,33772.0,33492.0,33196.0,33739.0,33685.0,33637.0,33602.0,33371.0,33355.0,33398.0,33060.0,33075.0]},"Nasdaq Future":{"dates":["May 17 2022","May 18 2022","May 19 2022","May 20 2022","May 23 2022","May 24 2022","May 25 2022","May 26 2022","May 27 2022","May 31 2022","Jun 01 2022","Jun 02 2022","Jun 03 2022","Jun 06 2022","Jun 07 2022","Jun 08 2022","Jun 09 2022","Jun 10 2022","Jun 13 2022","Jun 14 2022","Jun 15 2022","Jun 16 2022","Jun 17 2022","Jun 20 2022","Jun 21 2022","Jun 22 2022","Jun 23 2022","Jun 24 2022","Jun 27 2022","Jun 28 2022","Jun 29 2022","Jun 30 2022","Jul 01 2022","Jul 05 2022","Jul 06 2022","Jul 07 2022","Jul 08 2022","Jul 11 2022","Jul 12 2022","Jul 13 2022","Jul 14 2022","Jul 15 2022","Jul 18 2022","Jul 19 2022","Jul 20 2022","Jul 21 2022","Jul 22 2022","Jul 25 2022","Jul 26 2022","Jul 27 2022","Jul 28 2022","Jul 29 2022","Aug 01 2022","Aug 02 2022","Aug 03 2022","Aug 04 2022","Aug 05 2022","Aug 08 2022","Aug 09 2022","Aug 10 2022","Aug 11 2022","Aug 12 2022","Aug 15 2022","Aug 16 2022","Aug 17 2022","Aug 18 2022","Aug 19 2022","Aug 22 2022","Aug 23 2022","Aug 24 2022","Aug 25 2022","Aug 26 2022","Aug 29 2022","Aug 30 2022","Aug 31 2022","Sep 01 2022","Sep 02 2022","Sep 06 2022","Sep 07 2022","Sep 08 2022","Sep 09 2022","Sep 12 2022","Sep 13 2022","Sep 14 2022","Sep 15 2022","Sep 16 2022","Sep 19 2022","Sep 20 2022","Sep 21 2022","Sep 22 2022","Sep 23 2022","Sep 26 2022","Sep 27 2022","Sep 28 2022","Sep 29 2022","Sep 30 2022","Oct 03 2022","Oct 04 2022","Oct 05 2022","Oct 06 2022","Oct 07 2022","Oct 10 2022","Oct 11 2022","Oct 12 2022","Oct 13 2022","Oct 14 2022","Oct 17 2022","Oct 18 2022","Oct 19 2022","Oct 20 2022","Oct 21 2022","Oct 24 2022","Oct 25 2022","Oct 26 2022","Oct 27 2022","Oct 28 2022","Oct 31 2022","Nov 01 2022","Nov 02 2022","Nov 03 2022","Nov 04 2022","Nov 07 2022","Nov 08 2022","Nov 09 2022","Nov 10 2022","Nov 11 2022","Nov 14 2022","Nov 15 2022","Nov 16 2022","Nov 17 2022","Nov 18 2022","Nov 21 2022","Nov 22 2022","Nov 23 2022","Nov 25 2022","Nov 28 2022","Nov 29 2022","Nov 30 2022","Dec 01 2022","Dec 02 2022","Dec 05 2022","Dec 06 2022","Dec 07 2022","Dec 08 2022","Dec 09 2022","Dec 12 2022","Dec 13 2022","Dec 14 2022","Dec 15 2022","Dec 16 2022","Dec 19 2022","Dec 20 2022","Dec 21 2022","Dec 22 2022","Dec 23 2022","Dec 27 2022","Dec 28 2022","Dec 29 2022","Dec 30 2022","Jan 03 2023","Jan 04 2023","Jan 05 2023","Jan 06 2023","Jan 09 2023","Jan 10 2023","Jan 11 2023","Jan 12 2023","Jan 13 2023","Jan 16 2023","Jan 17 2023","Jan 18 2023","Jan 19 2023","Jan 20 2023","Jan 23 2023","Jan 24 2023","Jan 25 2023","Jan 26 2023","Jan 27 2023","Jan 30 2023","Jan 31 2023","Feb 01 2023","Feb 02 2023","Feb 03 2023","Feb 06 2023","Feb 07 2023","Feb 08 2023","Feb 09 2023","Feb 10 2023","Feb 13 2023","Feb 14 2023","Feb 15 2023","Feb 16 2023","Feb 17 2023","Feb 21 2023","Feb 22 2023","Feb 23 2023","Feb 24 2023","Feb 27 2023","Feb 28 2023","Mar 01 2023","Mar 02 2023","Mar 03 2023","Mar 06 2023","Mar 07 2023","Mar 08 2023","Mar 09 2023","Mar 10 2023","Mar 13 2023","Mar 14 2023","Mar 15 2023","Mar 16 2023","Mar 17 2023","Mar 20 2023","Mar 21 2023","Mar 22 2023","Mar 23 2023","Mar 24 2023","Mar 27 2023","Mar 28 2023","Mar 29 2023","Mar 30 2023","Mar 31 2023","Apr 03 2023","Apr 04 2023","Apr 05 2023","Apr 06 2023","Apr 10 2023","Apr 11 2023","Apr 12 2023","Apr 13 2023","Apr 14 2023","Apr 17 2023","Apr 18 2023","Apr 19 2023","Apr 20 2023","Apr 21 2023","Apr 24 2023","Apr 25 2023","Apr 26 2023","Apr 27 2023","Apr 28 2023","May 01 2023","May 02 2023","May 03 2023","May 04 2023","May 05 2023","May 08 2023","May 09 2023","May 10 2023","May 11 2023","May 12 2023","May 15 2023","May 16 2023","May 17 2023"],"values":[12560.25,11935.5,11878.25,11840.75,12035.25,11771.0,11942.25,12279.25,12677.75,12646.5,12551.0,12893.75,12551.0,12605.0,12711.5,12615.75,12275.0,11840.0,11296.5,11314.25,11593.75,11124.75,11130.39,11420.75,11577.25,11565.75,11737.5,12140.5,12040.5,11674.25,11691.0,11529.5,11611.25,11808.5,11880.25,12138.5,12152.0,11884.25,11779.0,11762.25,11797.5,12007.5,11907.0,12274.0,12465.25,12640.0,12423.5,12354.5,12112.5,12619.0,12737.5,12971.5,12962.5,12924.5,13271.5,13327.0,13228.75,13183.25,13031.5,13392.0,13311.25,13577.75,13681.25,13658.25,13493.25,13523.25,13268.5,12909.75,12896.5,12929.75,13156.0,12620.5,12492.75,12358.75,12285.25,12292.25,12104.25,12019.0,12263.25,12321.75,12592.5,12740.75,12036.5,12142.0,11934.75,11814.58,12024.0,11922.25,11710.0,11565.5,11376.75,11316.25,11333.75,11555.75,11228.25,11035.5,11285.75,11640.75,11623.75,11541.75,11101.5,10984.5,10845.0,10840.5,11083.75,10744.0,11110.25,11198.75,11153.25,11090.75,11358.5,11478.75,11713.5,11446.0,11235.25,11587.0,11447.25,11332.0,10944.5,10728.0,10890.25,11014.25,11094.25,10830.75,11632.25,11848.0,11734.75,11904.25,11739.5,11710.5,11708.0,11588.0,11754.5,11862.75,11782.75,11616.25,11524.75,12042.25,12062.75,12010.25,11805.75,11566.0,11509.5,11645.5,11569.75,11711.75,11839.75,11750.75,11347.25,11327.04,11193.25,11175.75,11334.5,11054.25,11075.25,10915.5,10772.75,11032.75,11022.25,10945.5,10999.25,10820.25,11113.5,11185.5,11282.0,11476.5,11534.25,11608.0,11564.0,11624.5,11475.75,11356.5,11677.0,11934.0,11909.5,11873.25,12106.75,12222.25,11968.0,12152.0,12414.25,12846.75,12624.0,12515.5,12776.75,12545.25,12425.5,12346.25,12540.5,12631.0,12730.0,12482.5,12390.0,12096.75,12097.5,12207.5,11997.0,12083.25,12072.25,11961.75,12062.0,12311.25,12323.5,12169.0,12228.25,12007.25,11840.25,11931.75,12207.0,12247.75,12583.0,12594.65,12688.5,12867.25,12707.0,12854.0,12890.25,12788.5,12732.5,12965.0,13082.0,13301.75,13270.0,13219.0,13079.75,13170.75,13158.0,13074.75,12952.25,13209.75,13181.25,13186.5,13193.0,13183.0,13074.25,13090.5,13056.5,12809.5,12887.75,13231.25,13320.25,13306.75,13184.5,13100.75,13043.75,13317.75,13352.25,13264.75,13409.5,13446.5,13396.25,13468.0,13483.25,13505.0]},"N\u0131kkei 225":{"dates":["May 17 2021","May 18 2021","May 19 2021","May 20 2021","May 21 2021","May 24 2021","May 25 2021","May 26 2021","May 27 2021","May 28 2021","May 31 2021","Jun 01 2021","Jun 02 2021","Jun 03 2021","Jun 04 2021","Jun 07 2021","Jun 08 2021","Jun 09 2021","Jun 10 2021","Jun 11 2021","Jun 14 2021","Jun 15 2021","Jun 16 2021","Jun 17 2021","Jun 18 2021","Jun 21 2021","Jun 22 2021","Jun 23 2021","Jun 24 2021","Jun 25 2021","Jun 28 2021","Jun 29 2021","Jun 30 2021","Jul 01 2021","Jul 02 2021","Jul 05 2021","Jul 06 2021","Jul 07 2021","Jul 08 2021","Jul 09 2021","Jul 12 2021","Jul 13 2021","Jul 14 2021","Jul 15 2021","Jul 16 2021","Jul 19 2021","Jul 20 2021","Jul 21 2021","Jul 26 2021","Jul 27 2021","Jul 28 2021","Jul 29 2021","Jul 30 2021","Aug 02 2021","Aug 03 2021","Aug 04 2021","Aug 05 2021","Aug 06 2021","Aug 10 2021","Aug 11 2021","Aug 12 2021","Aug 13 2021","Aug 16 2021","Aug 17 2021","Aug 18 2021","Aug 19 2021","Aug 20 2021","Aug 23 2021","Aug 24 2021","Aug 25 2021","Aug 26 2021","Aug 27 2021","Aug 30 2021","Aug 31 2021","Sep 01 2021","Sep 02 2021","Sep 03 2021","Sep 06 2021","Sep 07 2021","Sep 08 2021","Sep 09 2021","Sep 10 2021","Sep 13 2021","Sep 14 2021","Sep 15 2021","Sep 16 2021","Sep 17 2021","Sep 21 2021","Sep 22 2021","Sep 24 2021","Sep 27 2021","Sep 28 2021","Sep 29 2021","Sep 30 2021","Oct 01 2021","Oct 04 2021","Oct 05 2021","Oct 06 2021","Oct 07 2021","Oct 08 2021","Oct 11 2021","Oct 12 2021","Oct 13 2021","Oct 14 2021","Oct 15 2021","Oct 18 2021","Oct 19 2021","Oct 20 2021","Oct 21 2021","Oct 22 2021","Oct 25 2021","Oct 26 2021","Oct 27 2021","Oct 28 2021","Oct 29 2021","Nov 01 2021","Nov 02 2021","Nov 04 2021","Nov 05 2021","Nov 08 2021","Nov 09 2021","Nov 10 2021","Nov 11 2021","Nov 12 2021","Nov 15 2021","Nov 16 2021","Nov 17 2021","Nov 18 2021","Nov 19 2021","Nov 22 2021","Nov 24 2021","Nov 25 2021","Nov 26 2021","Nov 29 2021","Nov 30 2021","Dec 01 2021","Dec 02 2021","Dec 03 2021","Dec 06 2021","Dec 07 2021","Dec 08 2021","Dec 09 2021","Dec 10 2021","Dec 13 2021","Dec 14 2021","Dec 15 2021","Dec 16 2021","Dec 17 2021","Dec 20 2021","Dec 21 2021","Dec 22 2021","Dec 23 2021","Dec 24 2021","Dec 27 2021","Dec 28 2021","Dec 29 2021","Dec 30 2021","Jan 04 2022","Jan 05 2022","Jan 06 2022","Jan 07 2022","Jan 11 2022","Jan 12 2022","Jan 13 2022","Jan 14 2022","Jan 17 2022","Jan 18 2022","Jan 19 2022","Jan 20 2022","Jan 21 2022","Jan 24 2022","Jan 25 2022","Jan 26 2022","Jan 27 2022","Jan 28 2022","Jan 31 2022","Feb 01 2022","Feb 02 2022","Feb 03 2022","Feb 04 2022","Feb 07 2022","Feb 08 2022","Feb 09 2022","Feb 10 2022","Feb 14 2022","Feb 15 2022","Feb 16 2022","Feb 17 2022","Feb 18 2022","Feb 21 2022","Feb 22 2022","Feb 24 2022","Feb 25 2022","Feb 28 2022","Mar 01 2022","Mar 02 2022","Mar 03 2022","Mar 04 2022","Mar 07 2022","Mar 08 2022","Mar 09 2022","Mar 10 2022","Mar 11 2022","Mar 14 2022","Mar 15 2022","Mar 16 2022","Mar 17 2022","Mar 18 2022","Mar 22 2022","Mar 23 2022","Mar 24 2022","Mar 25 2022","Mar 28 2022","Mar 29 2022","Mar 30 2022","Mar 31 2022","Apr 01 2022","Apr 04 2022","Apr 05 2022","Apr 06 2022","Apr 07 2022","Apr 08 2022","Apr 11 2022","Apr 12 2022","Apr 13 2022","Apr 14 2022","Apr 15 2022","Apr 18 2022","Apr 19 2022","Apr 20 2022","Apr 21 2022","Apr 22 2022","Apr 25 2022","Apr 26 2022","Apr 27 2022","Apr 28 2022","May 02 2022","May 06 2022","May 09 2022","May 10 2022","May 11 2022","May 12 2022","May 13 2022","May 16 2022","May 17 2022","May 18 2022","May 19 2022","May 20 2022","May 23 2022","May 24 2022","May 25 2022","May 26 2022","May 27 2022","May 30 2022","May 31 2022","Jun 01 2022","Jun 02 2022","Jun 03 2022","Jun 06 2022","Jun 07 2022","Jun 08 2022","Jun 09 2022","Jun 10 2022","Jun 13 2022","Jun 14 2022","Jun 15 2022","Jun 16 2022","Jun 17 2022","Jun 20 2022","Jun 21 2022","Jun 22 2022","Jun 23 2022","Jun 24 2022","Jun 27 2022","Jun 28 2022","Jun 29 2022","Jun 30 2022","Jul 01 2022","Jul 04 2022","Jul 05 2022","Jul 06 2022","Jul 07 2022","Jul 08 2022","Jul 11 2022","Jul 12 2022","Jul 13 2022","Jul 14 2022","Jul 15 2022","Jul 19 2022","Jul 20 2022","Jul 21 2022","Jul 22 2022","Jul 25 2022","Jul 26 2022","Jul 27 2022","Jul 28 2022","Jul 29 2022","Aug 01 2022","Aug 02 2022","Aug 03 2022","Aug 04 2022","Aug 05 2022","Aug 08 2022","Aug 09 2022","Aug 10 2022","Aug 12 2022","Aug 15 2022","Aug 16 2022","Aug 17 2022","Aug 18 2022","Aug 19 2022","Aug 22 2022","Aug 23 2022","Aug 24 2022","Aug 25 2022","Aug 26 2022","Aug 29 2022","Aug 30 2022","Aug 31 2022","Sep 01 2022","Sep 02 2022","Sep 05 2022","Sep 06 2022","Sep 07 2022","Sep 08 2022","Sep 09 2022","Sep 12 2022","Sep 13 2022","Sep 14 2022","Sep 15 2022","Sep 16 2022","Sep 20 2022","Sep 21 2022","Sep 22 2022","Sep 26 2022","Sep 27 2022","Sep 28 2022","Sep 29 2022","Sep 30 2022","Oct 03 2022","Oct 04 2022","Oct 05 2022","Oct 06 2022","Oct 07 2022","Oct 11 2022","Oct 12 2022","Oct 13 2022","Oct 14 2022","Oct 17 2022","Oct 18 2022","Oct 19 2022","Oct 20 2022","Oct 21 2022","Oct 24 2022","Oct 25 2022","Oct 26 2022","Oct 27 2022","Oct 28 2022","Oct 31 2022","Nov 01 2022","Nov 02 2022","Nov 04 2022","Nov 07 2022","Nov 08 2022","Nov 09 2022","Nov 10 2022","Nov 11 2022","Nov 14 2022","Nov 15 2022","Nov 16 2022","Nov 17 2022","Nov 18 2022","Nov 21 2022","Nov 22 2022","Nov 24 2022","Nov 25 2022","Nov 28 2022","Nov 29 2022","Nov 30 2022","Dec 01 2022","Dec 02 2022","Dec 05 2022","Dec 06 2022","Dec 07 2022","Dec 08 2022","Dec 09 2022","Dec 12 2022","Dec 13 2022","Dec 14 2022","Dec 15 2022","Dec 16 2022","Dec 19 2022","Dec 20 2022","Dec 21 2022","Dec 22 2022","Dec 23 2022","Dec 26 2022","Dec 27 2022","Dec 28 2022","Dec 29 2022","Dec 30 2022","Jan 04 2023","Jan 05 2023","Jan 06 2023","Jan 10 2023","Jan 11 2023","Jan 12 2023","Jan 13 2023","Jan 16 2023","Jan 17 2023","Jan 18 2023","Jan 19 2023","Jan 20 2023","Jan 23 2023","Jan 24 2023","Jan 25 2023","Jan 26 2023","Jan 27 2023","Jan 30 2023","Jan 31 2023","Feb 01 2023","Feb 02 2023","Feb 03 2023","Feb 06 2023","Feb 07 2023","Feb 08 2023","Feb 09 2023","Feb 10 2023","Feb 13 2023","Feb 14 2023","Feb 15 2023","Feb 16 2023","Feb 17 2023","Feb 20 2023","Feb 21 2023","Feb 22 2023","Feb 24 2023","Feb 27 2023","Feb 28 2023","Mar 01 2023","Mar 02 2023","Mar 03 2023","Mar 06 2023","Mar 07 2023","Mar 08 2023","Mar 09 2023","Mar 10 2023","Mar 13 2023","Mar 14 2023","Mar 15 2023","Mar 16 2023","Mar 17 2023","Mar 20 2023","Mar 22 2023","Mar 23 2023","Mar 24 2023","Mar 27 2023","Mar 28 2023","Mar 29 2023","Mar 30 2023","Mar 31 2023","Apr 03 2023","Apr 04 2023","Apr 05 2023","Apr 06 2023","Apr 07 2023","Apr 10 2023","Apr 11 2023","Apr 12 2023","Apr 13 2023","Apr 14 2023","Apr 17 2023","Apr 18 2023","Apr 19 2023","Apr 20 2023","Apr 21 2023","Apr 24 2023","Apr 25 2023","Apr 26 2023","Apr 27 2023","Apr 28 2023","May 01 2023","May 02 2023","May 08 2023","May 09 2023","May 10 2023","May 11 2023","May 12 2023","May 15 2023","May 16 2023","May 17 2023"],"values":[27824.83,28406.84,28044.45,28098.25,28317.83,28364.61,28553.98,28642.19,28549.01,29149.41,28860.08,28814.34,28946.14,29058.11,28941.52,29019.24,28963.56,28860.8,28958.56,28948.73,29161.8,29441.3,29291.01,29018.33,28964.08,28010.93,28884.13,28874.89,28875.23,29066.18,29048.02,28812.61,28791.53,28707.04,28783.28,28598.19,28643.21,28366.95,28118.03,27940.42,28569.02,28718.24,28608.49,28279.09,28003.08,27652.74,27388.16,27548.0,27833.29,27970.22,27581.66,27782.42,27283.59,27781.02,27641.83,27584.08,27728.12,27820.04,27888.15,28070.51,28015.02,27977.15,27523.19,27424.47,27585.91,27281.17,27013.25,27494.24,27732.1,27724.8,27742.29,27641.14,27789.29,28089.54,28451.02,28543.51,29128.11,29659.89,29916.14,30181.21,30008.19,30381.84,30447.37,30670.1,30511.71,30323.34,30500.05,29839.71,29639.4,30248.81,30240.06,30183.96,29544.29,29452.66,28771.07,28444.89,27822.12,27528.87,27678.21,28048.94,28498.2,28230.61,28140.28,28550.93,29068.63,29025.46,29215.52,29255.55,28708.58,28804.85,28600.41,29106.01,29098.24,28820.09,28892.69,29647.08,29520.9,29794.37,29611.57,29507.05,29285.46,29106.78,29277.86,29609.97,29776.8,29808.12,29688.33,29598.66,29745.87,29774.11,29302.66,29499.28,28751.62,28283.92,27821.76,27935.62,27753.37,28029.57,27927.37,28455.6,28860.62,28725.47,28437.77,28640.49,28432.64,28459.72,29066.32,28545.68,27937.81,28517.59,28562.21,28798.37,28782.59,28676.46,29069.16,28906.88,28791.71,29301.79,29332.16,28487.87,28478.56,28222.48,28765.66,28489.13,28124.28,28333.52,28257.25,27467.23,27772.93,27522.26,27588.37,27131.34,27011.33,26170.3,26717.34,27001.98,27078.48,27533.6,27241.31,27439.99,27248.87,27284.52,27579.87,27696.08,27079.59,26865.19,27460.4,27232.87,27122.07,26910.87,26449.61,25970.82,26476.5,26526.82,26844.72,26393.03,26577.27,25985.47,25221.41,24790.95,24717.53,25690.4,25162.78,25307.85,25346.48,25762.01,26652.89,26827.43,27224.11,28040.16,28110.39,28149.84,27943.89,28252.42,28027.25,27821.43,27665.98,27736.47,27787.98,27350.3,26888.57,26985.8,26821.52,26334.98,26843.49,27172.0,27093.19,26799.71,26985.09,27217.85,27553.06,27105.26,26590.78,26700.11,26386.63,26847.9,26818.53,27003.56,26319.34,26167.1,26213.64,25748.72,26427.65,26547.05,26659.75,26911.2,26402.84,26739.03,27001.52,26748.14,26677.8,26604.84,26781.68,27369.43,27279.8,27457.89,27413.88,27761.57,27915.89,27943.95,28234.29,28246.53,27824.29,26987.44,26629.86,26326.16,26431.2,25963.0,25771.22,26246.31,26149.55,26171.25,26491.97,26871.27,27049.47,26804.6,26393.04,25935.62,26153.81,26423.47,26107.65,26490.53,26517.19,26812.3,26336.66,26478.77,26643.39,26788.47,26961.68,27680.26,27803.0,27914.66,27699.25,27655.21,27715.75,27815.48,27801.64,27993.35,27594.73,27741.9,27932.2,28175.87,28249.24,27999.96,27819.33,28546.98,28871.78,28868.91,29222.77,28942.14,28930.33,28794.5,28452.75,28313.47,28479.01,28641.38,27878.96,28195.58,28091.53,27661.47,27650.84,27619.61,27626.51,27430.3,28065.28,28214.75,28542.11,28614.63,27818.62,27875.91,27567.65,27688.42,27313.13,27153.83,26431.55,26571.87,26173.98,26422.05,25937.21,26215.79,26992.21,27120.53,27311.3,27116.11,26401.25,26396.83,26237.42,27090.76,26775.79,27156.14,27257.38,27006.96,26890.58,26974.9,27250.28,27431.84,27345.24,27105.2,27587.46,27678.92,27663.39,27199.74,27527.64,27872.11,27716.43,27446.1,28263.57,27963.47,27990.17,28028.3,27930.57,27899.77,27944.79,28115.74,28383.09,28283.03,28162.83,28027.84,27968.99,28226.08,27777.9,27820.4,27885.87,27686.4,27574.43,27901.01,27842.33,27954.85,28156.21,28051.7,27527.12,27237.64,26568.03,26387.72,26507.87,26235.25,26405.87,26447.87,26340.5,26093.67,26094.5,25716.86,25820.8,25973.85,26175.56,26446.0,26449.82,26119.52,25822.32,26138.68,26791.12,26405.23,26553.53,26906.04,27299.19,27395.01,27362.75,27382.56,27433.4,27327.11,27346.88,27402.05,27509.46,27693.65,27685.47,27606.46,27584.35,27670.98,27427.32,27602.77,27501.86,27696.44,27513.13,27531.94,27473.1,27104.32,27453.48,27423.96,27445.56,27516.53,27498.87,27927.47,28237.78,28309.16,28444.19,28623.15,28143.97,27832.96,27222.04,27229.48,27010.61,27333.79,26945.67,27466.61,27419.61,27385.25,27476.87,27518.25,27883.78,27782.93,28041.48,28188.15,28287.42,27813.26,27472.63,27518.31,27633.66,27923.37,28082.7,28156.97,28493.47,28514.78,28658.83,28606.76,28657.57,28564.37,28593.52,28620.07,28416.47,28457.68,28856.44,29123.18,29157.95,28949.88,29242.82,29122.18,29126.72,29388.3,29626.34,29842.99,30093.59]},"BITCOIN":{"dates":["Jan 01 2022","Jan 02 2022","Jan 03 2022","Jan 04 2022","Jan 05 2022","Jan 06 2022","Jan 07 2022","Jan 08 2022","Jan 09 2022","Jan 10 2022","Jan 11 2022","Jan 12 2022","Jan 13 2022","Jan 14 2022","Jan 15 2022","Jan 16 2022","Jan 17 2022","Jan 18 2022","Jan 19 2022","Jan 20 2022","Jan 21 2022","Jan 22 2022","Jan 23 2022","Jan 24 2022","Jan 25 2022","Jan 26 2022","Jan 27 2022","Jan 28 2022","Jan 29 2022","Jan 30 2022","Jan 31 2022","Feb 01 2022","Feb 02 2022","Feb 03 2022","Feb 04 2022","Feb 05 2022","Feb 06 2022","Feb 07 2022","Feb 08 2022","Feb 09 2022","Feb 10 2022","Feb 11 2022","Feb 12 2022","Feb 13 2022","Feb 14 2022","Feb 15 2022","Feb 16 2022","Feb 17 2022","Feb 18 2022","Feb 19 2022","Feb 20 2022","Feb 21 2022","Feb 22 2022","Feb 23 2022","Feb 24 2022","Feb 25 2022","Feb 26 2022","Feb 27 2022","Feb 28 2022","Mar 01 2022","Mar 02 2022","Mar 03 2022","Mar 04 2022","Mar 05 2022","Mar 06 2022","Mar 07 2022","Mar 08 2022","Mar 09 2022","Mar 10 2022","Mar 11 2022","Mar 12 2022","Mar 13 2022","Mar 14 2022","Mar 15 2022","Mar 16 2022","Mar 17 2022","Mar 18 2022","Mar 19 2022","Mar 20 2022","Mar 21 2022","Mar 22 2022","Mar 23 2022","Mar 24 2022","Mar 25 2022","Mar 26 2022","Mar 27 2022","Mar 28 2022","Mar 29 2022","Mar 30 2022","Mar 31 2022","Apr 01 2022","Apr 02 2022","Apr 03 2022","Apr 04 2022","Apr 05 2022","Apr 06 2022","Apr 07 2022","Apr 08 2022","Apr 09 2022","Apr 10 2022","Apr 11 2022","Apr 12 2022","Apr 13 2022","Apr 14 2022","Apr 15 2022","Apr 16 2022","Apr 17 2022","Apr 18 2022","Apr 19 2022","Apr 20 2022","Apr 21 2022","Apr 22 2022","Apr 23 2022","Apr 24 2022","Apr 25 2022","Apr 26 2022","Apr 27 2022","Apr 28 2022","Apr 29 2022","Apr 30 2022","May 01 2022","May 02 2022","May 03 2022","May 04 2022","May 05 2022","May 06 2022","May 07 2022","May 08 2022","May 09 2022","May 10 2022","May 11 2022","May 12 2022","May 13 2022","May 14 2022","May 15 2022","May 16 2022","May 17 2022","May 18 2022","May 19 2022","May 20 2022","May 21 2022","May 22 2022","May 23 2022","May 24 2022","May 25 2022","May 26 2022","May 27 2022","May 28 2022","May 29 2022","May 30 2022","May 31 2022","Jun 01 2022","Jun 02 2022","Jun 03 2022","Jun 04 2022","Jun 05 2022","Jun 06 2022","Jun 07 2022","Jun 08 2022","Jun 09 2022","Jun 10 2022","Jun 11 2022","Jun 12 2022","Jun 13 2022","Jun 14 2022","Jun 15 2022","Jun 16 2022","Jun 17 2022","Jun 18 2022","Jun 19 2022","Jun 20 2022","Jun 21 2022","Jun 22 2022","Jun 23 2022","Jun 24 2022","Jun 25 2022","Jun 26 2022","Jun 27 2022","Jun 28 2022","Jun 29 2022","Jun 30 2022","Jul 01 2022","Jul 02 2022","Jul 03 2022","Jul 04 2022","Jul 05 2022","Jul 06 2022","Jul 07 2022","Jul 08 2022","Jul 09 2022","Jul 10 2022","Jul 11 2022","Jul 12 2022","Jul 13 2022","Jul 14 2022","Jul 15 2022","Jul 16 2022","Jul 17 2022","Jul 18 2022","Jul 19 2022","Jul 20 2022","Jul 21 2022","Jul 22 2022","Jul 23 2022","Jul 24 2022","Jul 25 2022","Jul 26 2022","Jul 27 2022","Jul 28 2022","Jul 29 2022","Jul 30 2022","Jul 31 2022","Aug 01 2022","Aug 02 2022","Aug 03 2022","Aug 04 2022","Aug 05 2022","Aug 06 2022","Aug 07 2022","Aug 08 2022","Aug 09 2022","Aug 10 2022","Aug 11 2022","Aug 12 2022","Aug 13 2022","Aug 14 2022","Aug 15 2022","Aug 16 2022","Aug 17 2022","Aug 18 2022","Aug 19 2022","Aug 20 2022","Aug 21 2022","Aug 22 2022","Aug 23 2022","Aug 24 2022","Aug 25 2022","Aug 26 2022","Aug 27 2022","Aug 28 2022","Aug 29 2022","Aug 30 2022","Aug 31 2022","Sep 01 2022","Sep 02 2022","Sep 03 2022","Sep 04 2022","Sep 05 2022","Sep 06 2022","Sep 07 2022","Sep 08 2022","Sep 09 2022","Sep 10 2022","Sep 11 2022","Sep 12 2022","Sep 13 2022","Sep 14 2022","Sep 15 2022","Sep 16 2022","Sep 17 2022","Sep 18 2022","Sep 19 2022","Sep 20 2022","Sep 21 2022","Sep 22 2022","Sep 23 2022","Sep 24 2022","Sep 25 2022","Sep 26 2022","Sep 27 2022","Sep 28 2022","Sep 29 2022","Sep 30 2022","Oct 01 2022","Oct 02 2022","Oct 03 2022","Oct 04 2022","Oct 05 2022","Oct 06 2022","Oct 07 2022","Oct 08 2022","Oct 09 2022","Oct 10 2022","Oct 11 2022","Oct 12 2022","Oct 13 2022","Oct 14 2022","Oct 15 2022","Oct 16 2022","Oct 17 2022","Oct 18 2022","Oct 19 2022","Oct 20 2022","Oct 21 2022","Oct 22 2022","Oct 23 2022","Oct 24 2022","Oct 25 2022","Oct 26 2022","Oct 27 2022","Oct 28 2022","Oct 29 2022","Oct 30 2022","Oct 31 2022","Nov 01 2022","Nov 02 2022","Nov 03 2022","Nov 04 2022","Nov 05 2022","Nov 06 2022","Nov 07 2022","Nov 08 2022","Nov 09 2022","Nov 10 2022","Nov 11 2022","Nov 12 2022","Nov 13 2022","Nov 14 2022","Nov 15 2022","Nov 16 2022","Nov 17 2022","Nov 18 2022","Nov 19 2022","Nov 20 2022","Nov 21 2022","Nov 22 2022","Nov 23 2022","Nov 24 2022","Nov 25 2022","Nov 26 2022","Nov 27 2022","Nov 28 2022","Nov 29 2022","Nov 30 2022","Dec 01 2022","Dec 02 2022","Dec 03 2022","Dec 04 2022","Dec 05 2022","Dec 06 2022","Dec 07 2022","Dec 08 2022","Dec 09 2022","Dec 10 2022","Dec 11 2022","Dec 12 2022","Dec 13 2022","Dec 14 2022","Dec 15 2022","Dec 16 2022","Dec 17 2022","Dec 18 2022","Dec 19 2022","Dec 20 2022","Dec 21 2022","Dec 22 2022","Dec 23 2022","Dec 24 2022","Dec 25 2022","Dec 26 2022","Dec 27 2022","Dec 28 2022","Dec 29 2022","Dec 30 2022","Dec 31 2022","Jan 01 2023","Jan 02 2023","Jan 03 2023","Jan 04 2023","Jan 05 2023","Jan 06 2023","Jan 07 2023","Jan 08 2023","Jan 09 2023","Jan 10 2023","Jan 11 2023","Jan 12 2023","Jan 13 2023","Jan 14 2023","Jan 15 2023","Jan 16 2023","Jan 17 2023","Jan 18 2023","Jan 19 2023","Jan 20 2023","Jan 21 2023","Jan 22 2023","Jan 23 2023","Jan 24 2023","Jan 25 2023","Jan 26 2023","Jan 27 2023","Jan 28 2023","Jan 29 2023","Jan 30 2023","Jan 31 2023","Feb 01 2023","Feb 02 2023","Feb 03 2023","Feb 04 2023","Feb 05 2023","Feb 06 2023","Feb 07 2023","Feb 08 2023","Feb 09 2023","Feb 10 2023","Feb 11 2023","Feb 12 2023","Feb 13 2023","Feb 14 2023","Feb 15 2023","Feb 16 2023","Feb 17 2023","Feb 18 2023","Feb 19 2023","Feb 20 2023","Feb 21 2023","Feb 22 2023","Feb 23 2023","Feb 24 2023","Feb 25 2023","Feb 26 2023","Feb 27 2023","Feb 28 2023","Mar 01 2023","Mar 02 2023","Mar 03 2023","Mar 04 2023","Mar 05 2023","Mar 06 2023","Mar 07 2023","Mar 08 2023","Mar 09 2023","Mar 10 2023","Mar 11 2023","Mar 12 2023","Mar 13 2023","Mar 14 2023","Mar 15 2023","Mar 16 2023","Mar 17 2023","Mar 18 2023","Mar 19 2023","Mar 20 2023","Mar 21 2023","Mar 22 2023","Mar 23 2023","Mar 24 2023","Mar 25 2023","Mar 26 2023","Mar 27 2023","Mar 28 2023","Mar 29 2023","Mar 30 2023","Mar 31 2023","Apr 01 2023","Apr 02 2023","Apr 03 2023","Apr 04 2023","Apr 05 2023","Apr 06 2023","Apr 07 2023","Apr 08 2023","Apr 09 2023","Apr 10 2023","Apr 11 2023","Apr 12 2023","Apr 13 2023","Apr 14 2023","Apr 15 2023","Apr 16 2023","Apr 17 2023","Apr 18 2023","Apr 19 2023","Apr 20 2023","Apr 21 2023","Apr 22 2023","Apr 23 2023","Apr 24 2023","Apr 25 2023","Apr 26 2023","Apr 27 2023","Apr 28 2023","Apr 29 2023","Apr 30 2023","May 01 2023","May 02 2023","May 03 2023","May 04 2023","May 05 2023","May 06 2023","May 07 2023","May 08 2023","May 09 2023","May 10 2023","May 11 2023","May 12 2023","May 13 2023","May 14 2023","May 15 2023","May 16 2023","May 17 2023"],"values":[47686.81,47345.22,46458.12,45897.57,43569.0,43160.93,41557.9,41733.94,41911.6,41821.26,42735.86,43949.1,42591.57,43099.7,43177.4,43113.88,42250.55,42375.63,41744.33,40680.42,36457.32,35030.25,36276.8,36654.33,36954.0,36852.12,37138.23,37784.33,38138.18,37917.6,38483.13,38743.27,36952.98,37154.6,41500.88,41441.16,42412.43,43840.29,44118.45,44338.8,43565.11,42407.94,42244.47,42197.52,42586.92,44575.2,43961.86,40538.01,40030.98,40122.16,38431.38,37075.28,38286.03,37296.57,38332.61,39214.22,39105.15,37709.79,43193.23,44354.64,43924.12,42451.79,39137.61,39400.59,38419.98,38062.04,38737.27,41982.93,39437.46,38794.97,38904.01,37849.66,39666.75,39338.79,41143.93,40951.38,41801.16,42190.65,41247.82,41078.0,42358.81,42892.96,43960.93,44348.73,44500.83,46820.49,47128.0,47465.73,47062.66,45538.68,46281.64,45868.95,46453.57,46622.68,45555.99,43206.74,43503.85,42287.66,42782.14,42207.67,39521.9,40127.18,41166.73,39935.52,40553.46,40424.48,39716.95,40826.21,41502.75,41374.38,40527.36,39740.32,39486.73,39469.29,40458.31,38117.46,39241.12,39773.83,38609.82,37714.88,38469.09,38529.33,37750.45,39698.37,36575.14,36040.92,35501.95,34059.27,30296.95,31022.91,28936.36,29047.75,29283.1,30101.27,31305.11,29862.92,30425.86,28720.27,30314.33,29200.74,29432.23,30323.72,29098.91,29655.59,29562.36,29267.22,28627.57,28814.9,29445.96,31726.39,31792.31,29799.08,30467.49,29704.39,29832.91,29906.66,31370.67,31155.48,30214.36,30112.0,29083.8,28360.81,26762.65,22487.39,22206.79,22572.84,20381.65,20471.48,19017.64,20553.27,20599.54,20710.6,19987.03,21085.88,21231.66,21502.34,21027.29,20735.48,20280.63,20104.02,19784.73,19269.37,19242.26,19297.08,20231.26,20190.12,20548.25,21637.59,21731.12,21592.21,20860.45,19970.56,19323.91,20212.07,20569.92,20836.33,21190.32,20779.34,22485.69,23389.43,23231.73,23164.63,22714.98,22465.48,22609.16,21361.7,21239.75,22930.55,23843.89,23804.63,23656.21,23336.9,23314.2,22978.12,22846.51,22630.96,23289.31,22961.28,23175.89,23809.49,23164.32,23947.64,23957.53,24402.82,24424.07,24319.33,24136.97,23883.29,23336.0,23212.74,20877.55,21166.06,21534.12,21398.91,21528.09,21395.02,21600.9,20260.02,20041.74,19616.81,20297.99,19796.81,20049.76,20127.14,19969.77,19832.09,19986.71,19812.37,18837.67,19290.32,19329.83,21381.15,21680.54,21769.26,22370.45,20296.71,20241.09,19701.21,19772.58,20127.58,19419.51,19544.13,18890.79,18547.4,19413.55,19297.64,18937.01,18802.1,19222.67,19110.55,19426.72,19573.05,19431.79,19312.1,19044.11,19623.58,20336.84,20160.72,19955.44,19546.85,19416.57,19446.43,19141.48,19051.42,19157.45,19382.9,19185.66,19067.63,19268.09,19550.76,19334.42,19139.54,19053.74,19172.47,19208.19,19567.01,19345.57,20095.86,20770.44,20285.84,20595.35,20818.48,20635.6,20495.77,20485.27,20159.5,20209.99,21147.23,21282.69,20926.49,20602.82,18541.27,15880.78,17586.77,17034.29,16799.19,16353.37,16618.2,16884.61,16669.44,16687.52,16697.78,16711.55,16291.83,15787.28,16189.77,16610.71,16604.46,16521.84,16464.28,16444.63,16217.32,16444.98,17168.57,16967.13,17088.66,16908.24,17130.49,16974.83,17089.5,16848.13,17233.47,17133.15,17128.72,17104.19,17206.44,17781.32,17815.65,17364.87,16647.48,16795.09,16757.98,16439.68,16906.3,16817.54,16830.34,16796.95,16847.76,16841.99,16919.8,16717.17,16552.57,16642.34,16602.59,16547.5,16625.08,16688.47,16679.86,16863.24,16836.74,16951.97,16955.08,17091.14,17196.55,17446.29,17934.9,18869.59,19909.57,20976.3,20880.8,21169.63,21161.52,20688.78,21086.79,22676.55,22777.63,22720.42,22934.43,22636.47,23117.86,23032.78,23078.73,23031.09,23774.57,22840.14,23139.28,23723.77,23471.87,23449.32,23331.85,22955.67,22760.11,23264.29,22939.4,21819.04,21651.18,21870.88,21788.2,21808.1,22220.8,24307.84,23623.47,24565.6,24641.28,24327.64,24829.15,24436.35,24188.84,23947.49,23198.13,23175.38,23561.21,23522.87,23147.35,23646.55,23475.47,22362.68,22353.35,22435.51,22429.76,22219.77,21718.08,20363.02,20187.24,20632.41,22163.95,24197.53,24746.07,24375.96,25052.79,27423.93,26965.88,28038.68,27767.24,28175.82,27307.44,28333.97,27493.29,27494.71,27994.33,27139.89,27268.13,28348.44,28033.56,28478.48,28411.04,28199.31,27790.22,28168.09,28177.98,28044.14,27925.86,27947.79,28333.05,29652.98,30235.06,30139.05,30399.07,30485.7,30318.5,30315.36,29445.04,30397.55,28822.68,28245.99,27276.91,27817.5,27591.38,27525.34,28307.6,28422.7,29473.79,29340.26,29248.49,29268.81,28091.57,28680.54,29006.31,28847.71,29534.38,28904.62,28454.98,27694.27,27658.78,27621.76,27000.79,26804.99,26784.08,26930.64,27192.69,27036.65,26974.93]},"CMC Crypto 200":{"dates":["Jan 03 2022","Jan 04 2022","Jan 05 2022","Jan 06 2022","Jan 07 2022","Jan 10 2022","Jan 11 2022","Jan 12 2022","Jan 13 2022","Jan 14 2022","Jan 18 2022","Jan 19 2022","Jan 20 2022","Jan 21 2022","Jan 24 2022","Jan 25 2022","Jan 26 2022","Jan 27 2022","Jan 28 2022","Jan 31 2022","Feb 01 2022","Feb 02 2022","Feb 03 2022","Feb 04 2022","Feb 07 2022","Feb 08 2022","Feb 09 2022","Feb 10 2022","Feb 11 2022","Feb 14 2022","Feb 15 2022","Feb 16 2022","Feb 17 2022","Feb 18 2022","Feb 22 2022","Feb 23 2022","Feb 24 2022","Feb 25 2022","Feb 28 2022","Mar 01 2022","Mar 02 2022","Mar 03 2022","Mar 04 2022","Mar 07 2022","Mar 08 2022","Mar 09 2022","Mar 10 2022","Mar 11 2022","Mar 14 2022","Mar 15 2022","Mar 16 2022","Mar 17 2022","Mar 18 2022","Mar 21 2022","Mar 22 2022","Mar 23 2022","Mar 24 2022","Mar 25 2022","Mar 28 2022","Mar 29 2022","Mar 30 2022","Mar 31 2022","Apr 01 2022","Apr 04 2022","Apr 05 2022","Apr 06 2022","Apr 07 2022","Apr 08 2022","Apr 11 2022","Apr 12 2022","Apr 13 2022","Apr 14 2022","Apr 18 2022","Apr 19 2022","Apr 20 2022","Apr 21 2022","Apr 22 2022","Apr 25 2022","Apr 26 2022","Apr 27 2022","Apr 28 2022","Apr 29 2022","May 02 2022","May 03 2022","May 04 2022","May 05 2022","May 06 2022","May 09 2022","May 10 2022","May 11 2022","May 12 2022","May 13 2022","May 16 2022","May 17 2022","May 18 2022","May 19 2022","May 20 2022","May 23 2022","May 24 2022","May 25 2022","May 26 2022","May 27 2022","May 31 2022","Jun 01 2022","Jun 02 2022","Jun 03 2022","Jun 06 2022","Jun 07 2022","Jun 08 2022","Jun 09 2022","Jun 10 2022","Jun 13 2022","Jun 14 2022","Jun 15 2022","Jun 16 2022","Jun 17 2022","Jun 21 2022","Jun 22 2022","Jun 23 2022","Jun 24 2022","Jun 27 2022","Jun 28 2022","Jun 29 2022","Jun 30 2022","Jul 01 2022","Jul 05 2022","Jul 06 2022","Jul 07 2022","Jul 08 2022","Jul 11 2022","Jul 12 2022","Jul 13 2022","Jul 14 2022","Jul 15 2022","Jul 18 2022","Jul 19 2022","Jul 20 2022","Jul 21 2022","Jul 22 2022","Jul 25 2022","Jul 26 2022","Jul 27 2022","Jul 28 2022","Jul 29 2022","Aug 01 2022","Aug 02 2022","Aug 03 2022","Aug 04 2022","Aug 05 2022","Aug 08 2022","Aug 09 2022","Aug 10 2022","Aug 11 2022","Aug 12 2022","Aug 15 2022","Aug 16 2022","Aug 17 2022","Aug 18 2022","Aug 19 2022","Aug 22 2022","Aug 23 2022","Aug 24 2022","Aug 25 2022","Aug 26 2022","Aug 29 2022","Aug 30 2022","Aug 31 2022","Sep 01 2022","Sep 02 2022","Sep 06 2022","Sep 07 2022","Sep 08 2022","Sep 09 2022","Sep 12 2022","Sep 13 2022","Sep 14 2022","Sep 15 2022","Sep 16 2022","Sep 19 2022","Sep 20 2022","Sep 21 2022","Sep 22 2022","Sep 23 2022","Sep 26 2022","Sep 27 2022","Sep 28 2022","Sep 29 2022","Sep 30 2022","Oct 03 2022","Oct 04 2022","Oct 05 2022","Oct 06 2022","Oct 07 2022","Oct 10 2022","Oct 11 2022","Oct 12 2022","Oct 13 2022","Oct 14 2022","Oct 17 2022","Oct 18 2022","Oct 19 2022","Oct 20 2022","Oct 21 2022","Oct 24 2022","Oct 25 2022","Oct 26 2022","Oct 27 2022","Oct 28 2022","Oct 31 2022","Nov 01 2022","Nov 02 2022","Nov 03 2022","Nov 04 2022","Nov 07 2022","Nov 08 2022","Nov 09 2022","Nov 10 2022","Nov 11 2022","Nov 14 2022","Nov 15 2022","Nov 16 2022","Nov 17 2022","Nov 18 2022","Nov 21 2022","Nov 22 2022","Nov 23 2022","Nov 25 2022","Nov 28 2022","Nov 29 2022","Nov 30 2022","Dec 01 2022","Dec 02 2022","Dec 05 2022","Dec 06 2022","Dec 07 2022","Dec 08 2022","Dec 09 2022","Dec 12 2022","Dec 13 2022","Dec 14 2022","Dec 15 2022","Dec 16 2022","Dec 19 2022","Dec 20 2022","Dec 21 2022","Dec 22 2022","Dec 23 2022","Dec 27 2022","Dec 28 2022","Dec 29 2022","Dec 30 2022","Jan 03 2023","Jan 04 2023","Jan 05 2023","Jan 06 2023","Jan 09 2023","Jan 10 2023","Jan 11 2023","Jan 12 2023","Jan 13 2023","Jan 17 2023","Jan 18 2023","Jan 19 2023","Jan 20 2023","Jan 23 2023","Jan 24 2023","Jan 25 2023","Jan 26 2023","Jan 27 2023","Jan 30 2023","Jan 31 2023","Feb 01 2023","Feb 02 2023","Feb 03 2023","Feb 06 2023","Feb 07 2023","Feb 08 2023","Feb 09 2023","Feb 10 2023","Feb 13 2023","Feb 14 2023","Feb 15 2023","Feb 16 2023","Feb 17 2023","Feb 21 2023","Feb 22 2023","Feb 23 2023","Feb 24 2023","Feb 27 2023","Feb 28 2023","Mar 01 2023","Mar 02 2023","Mar 03 2023","Mar 06 2023","Mar 07 2023","Mar 08 2023","Mar 09 2023","Mar 10 2023","Mar 13 2023","Mar 14 2023","Mar 15 2023","Mar 16 2023","Mar 17 2023","Mar 20 2023","Mar 21 2023","Mar 22 2023","Mar 23 2023","Mar 24 2023","Mar 27 2023","Mar 28 2023","Mar 29 2023","Mar 30 2023","Mar 31 2023","Apr 03 2023","Apr 04 2023","Apr 05 2023","Apr 06 2023","Apr 10 2023","Apr 11 2023","Apr 12 2023","Apr 13 2023","Apr 14 2023","Apr 17 2023","Apr 18 2023","Apr 19 2023","Apr 20 2023","Apr 21 2023","Apr 24 2023","Apr 25 2023","Apr 26 2023","Apr 27 2023","Apr 28 2023","May 01 2023","May 02 2023","May 03 2023","May 04 2023","May 05 2023","May 08 2023","May 09 2023","May 10 2023","May 11 2023","May 12 2023","May 15 2023","May 16 2023","May 17 2023"],"values":[1171.19,1175.18,1108.59,1090.91,1039.21,983.42,1016.73,1049.27,1023.65,1037.76,1009.15,992.24,992.43,855.97,832.47,841.07,835.69,833.65,861.13,885.42,903.2,863.14,862.14,944.55,1020.85,1022.14,1036.76,1013.54,973.62,961.91,1011.17,1017.43,937.1,919.51,865.6,859.72,863.42,890.16,939.89,995.93,985.48,954.4,887.25,853.78,870.57,930.13,886.36,871.9,868.0,884.28,925.72,924.14,950.89,944.79,979.95,975.78,1010.58,1018.35,1099.65,1089.06,1094.33,1061.81,1085.8,1089.93,1074.47,1020.23,1016.52,1004.16,932.61,932.18,963.23,937.52,951.79,968.89,967.01,949.15,926.28,942.1,890.51,909.46,921.32,890.62,891.8,867.09,922.51,846.91,837.14,721.3,709.78,660.84,629.87,672.47,673.7,677.94,653.1,669.07,650.34,655.92,660.03,659.93,642.36,625.79,689.84,647.28,663.14,641.58,677.2,675.95,656.67,651.54,627.91,484.04,457.83,464.43,437.1,438.01,448.56,423.98,450.23,462.12,454.83,439.68,435.82,407.18,420.83,441.16,446.33,467.83,472.11,427.58,415.6,425.34,445.19,458.54,489.16,523.55,520.39,526.25,509.81,490.31,468.84,521.03,552.48,551.24,528.79,530.4,534.56,519.58,533.2,554.54,538.62,565.74,571.17,574.39,573.04,567.8,566.79,557.42,504.88,496.08,506.8,507.28,514.28,484.93,475.14,474.17,477.26,477.79,472.97,459.25,472.02,473.49,510.42,527.53,484.79,484.45,462.54,459.43,451.26,436.04,418.42,444.84,434.61,440.07,436.57,445.15,443.94,443.49,445.04,459.4,456.1,453.38,445.5,435.55,432.98,435.74,438.71,433.68,445.26,439.07,434.96,430.59,435.25,441.92,463.8,486.67,474.13,485.83,484.34,488.15,475.28,481.37,504.45,487.44,430.83,364.08,413.75,396.28,391.44,395.29,386.55,387.73,388.37,364.79,374.84,383.86,387.85,380.42,388.87,408.21,402.35,404.33,401.23,403.57,394.86,406.15,402.82,403.84,417.13,416.06,404.64,381.65,377.61,390.46,387.67,389.05,388.88,386.62,380.89,383.25,382.45,385.9,393.46,392.05,395.25,406.43,411.62,423.43,441.58,458.14,492.65,478.4,486.91,515.06,526.15,524.18,520.57,523.26,523.2,516.67,524.6,539.0,537.04,535.42,521.84,536.59,528.68,500.38,491.9,496.45,507.55,551.14,539.49,559.71,550.63,546.34,542.32,525.93,534.64,526.59,539.35,534.47,507.33,509.08,505.05,493.7,462.97,459.67,545.1,550.6,544.68,553.27,590.52,609.21,612.23,595.27,617.62,591.61,589.45,596.8,614.84,612.92,621.79,613.45,624.95,627.13,619.91,638.19,655.43,652.84,667.93,680.96,663.36,676.85,645.71,629.47,604.47,607.45,617.36,621.1,646.6,640.48,614.2,629.87,638.88,631.03,651.85,605.13,607.02,606.77,593.81,584.29,600.88,596.67,596.52]},"FTSE 100":{"dates":[],"values":[6717.91,6730.67,6730.73,6755.45,6721.78,6691.34,6739.94,6757.15,6766.86,6819.86,6815.42,6829.3,6836.73,6834.26,6826.33,6773.28,6663.74,6550.66,6572.33,6544.28,6538.45,6510.44,6465.66,6449.27,6457.89,6558.28,6571.68,6591.55,6672.66,6675.03,6659.42,6663.62,6736.0,6796.43,6796.71,6812.99,6838.06,6865.86,6830.5,6799.15,6810.27,6809.7,6708.35,6823.77,6775.42,6788.49,6712.67,6689.45,6685.52,6620.9,6553.78,6527.89,6568.35,6605.28,6573.13,6542.44,6557.17,6520.39,6604.89,6605.3,6588.32,6615.58,6598.37,6652.61,6659.04,6649.14,6695.55,6622.84,6590.69,6635.61,6641.97,6561.7,6583.76,6541.61,6584.17,6625.25,6681.76,6674.74,6703.0,6685.69,6700.16,6769.91,6780.03,6808.87,6822.42,6798.56,6796.44,6839.25,6814.57,6851.75,6873.08,6878.49,6840.89,6855.81,6844.55,6802.0,6821.04,6820.56,6815.75,6844.94,6851.22,6871.29,6844.51,6864.1,6836.3,6818.63,6813.49,6858.21,6875.0,6873.55,6838.87,6843.11,6777.85,6754.64,6766.77,6778.56,6808.11,6825.2,6800.56,6787.07,6733.62,6735.12,6757.77,6743.94,6802.92,6816.37,6865.21,6866.05,6823.51,6738.45,6718.04,6672.37,6690.17,6746.14,6710.45,6784.67,6738.32,6749.45,6728.44,6795.34,6798.15,6821.46,6791.55,6788.07,6807.75,6773.44,6730.11,6679.18,6677.52,6682.48,6636.16,6597.37,6567.36,6632.82,6632.42,6656.68,6685.26,6689.08,6741.25,6779.31,6755.48,6777.66,6775.25,6822.76,6830.66,6805.8,6819.75,6825.31,6829.17,6873.58,6877.97,6855.1,6834.77,6829.0,6830.11,6799.62,6806.96,6804.21,6792.24,6780.9,6819.29,6837.92,6773.63,6676.08,6706.27,6639.71,6649.39,6646.6,6622.72,6557.52,6446.39,6527.91,6563.65,6495.58,6482.24,6431.85,6339.97,6366.24,6392.68,6211.64,6195.91,6310.29,6267.07,6372.33,6399.73,6419.15,6388.73,6363.46,6402.17,6453.87,6463.55,6546.47,6487.97,6453.97,6539.14,6551.15,6567.24,6611.25,6627.4,6611.04,6635.45,6654.37,6671.97,6709.13,6696.6,6678.9,6750.76,6729.79,6731.14,6729.17,6723.42,6722.62,6656.37,6742.1,6716.63,6679.37,6742.84,6672.15,6529.47,6500.04,6461.7,6300.63,6182.72,6331.83,6336.48,6466.0,6545.27,6576.74,6598.18,6609.93,6633.51,6547.0,6566.09,6547.8,6417.16,6366.51,6419.83,6569.96,6501.14,6501.42,6542.2,6388.46,6498.78,6550.27,6585.53,6620.1,6728.04,6796.63,6832.83,6852.4,6811.61,6825.94,6810.6,6749.4,6782.55,6871.8,6860.02,6865.93,6853.44,6837.15,6829.12,6818.17,6828.11,6873.52,6857.05,6898.13,6898.08,6888.9,6915.2,6912.16,6949.63,6935.38,6949.73,6946.66,6940.64,6889.13,6919.24,6961.14,6911.8,6876.47,6702.84,6721.51,6761.07,6740.58,6804.08,6837.61,6945.2,6962.32,7022.51,7037.67,7019.68,6990.97,6895.33,6855.02,6891.43,6773.04,6809.5,6833.46,6961.77,6937.41,7015.36,7089.77,7064.3,7075.26,7096.78,7060.45,6994.63,7052.13,7062.93,7028.24,7053.67,7070.7,7103.98,7030.53,6946.28,6960.63,6985.95,6927.58,6933.74,6886.95,7046.82,7029.85,6933.8,6949.63,6973.04,6960.49,6968.87,6995.1,7007.26,7013.47,7031.72,6948.99,7033.33,7040.92,6984.43,6953.58,6928.27,6950.46,6859.24,6804.6,6790.04,6753.8,6830.27,6846.74,6784.92,6710.52,6710.1,6680.55,6707.88,6710.45,6825.67,6834.87,6844.8,6807.82,6753.7,6620.48,6520.98,6608.59,6630.47,6585.78,6535.68,6432.21,6490.7,6581.63,6673.38,6737.95,6753.75,6753.75,6796.45,6775.08,6788.69,6769.07,6667.34,6655.01,6579.81,6505.13,6555.28,6631.0,6668.87,6696.28,6688.62,6686.57,6752.41,6747.09,6718.49,6736.22,6664.54,6571.19,6568.33,6550.74,6550.3,6526.29,6403.45,6367.89,6187.65,5898.87,6081.34,5979.2,6192.03,6247.94,6058.54,6083.31,6194.1,6042.92,6074.52,6146.1,6229.01,6155.81,6117.76,6084.59,6137.6,6229.21,6186.99,6104.11,6108.71,5935.84,6032.24,5961.49,6109.01,5958.86,5909.24,6061.61,6072.47,6129.98,6298.92,6326.16,6336.35,6374.82,6416.16,6371.18,6342.28,6269.61,6338.67,6378.04,6352.33,6345.13,6348.42,6376.28,6444.08,6417.02,6365.27,6437.8,6395.8,6361.09,6361.8,6383.61,6412.88,6364.9,6353.83,6295.16,6275.28,6297.2,6178.68,6118.28,6146.38,6268.76,6278.97,6329.93,6334.63,6305.49,6277.23,6337.64,6393.13,6375.15,6356.09,6395.65,6420.93,6275.0,6238.29,6223.52,6135.22,6126.68,6088.05,5952.78,5874.06,6017.79,6061.19,6102.54,6052.42,6034.84,6083.1,6240.98,6254.64,6314.57,6274.05,6242.32,6093.43,6137.24,6073.38,5954.08,5912.44,5871.83,5929.24,5960.97,5918.23,5804.1,5779.92,5876.8,5673.58,5773.79,5900.01,5877.0,5911.46,5990.37,5931.78,6083.79,6060.1,5922.01,5837.14,5898.76,5848.06,5689.36,5632.19,5672.3,5536.97,5707.6,5824.28,5862.17,6030.32,5971.95,5950.23,6037.73,5962.31,5867.18,6012.81,6096.01,6097.09,6152.88,6147.06,6130.46,6199.43,6182.4,6125.44,6146.32,6036.7,6139.79,6174.57,6139.97,6175.49,6201.12,6189.64,6184.58,6192.74,6199.11,6106.48,6105.9,6203.17,6174.9,6146.05,6164.72,6091.23,6161.63,6136.89,6204.41,6200.12,6242.39,6362.89,6365.1,6343.75,6353.52,6405.35,6410.26,6381.44,6310.44,6260.92,6284.52,6319.91,6322.4,6241.89,6185.59,6112.02,6117.25,6125.7,6114.81,6156.65,6162.49,6104.19,6138.5,6151.4,6167.77,6165.8,6053.35,6156.32,6136.43,6219.26,6262.85,6265.65,6270.79,6230.79,6191.93,6185.61,6209.63,6273.4,6284.53,6301.52,6231.89,6115.76,6044.97,5923.53,5966.8,5950.48,6021.09,6204.0,6226.55,6261.19,6338.1,6138.69,5982.2,6140.39,6360.06,6504.33,6577.83,6522.26,6545.37,6463.59,6533.79,6590.64,6682.86,6680.69,6670.4,6654.47,6669.24,6695.42,6697.37,6728.99,6699.89,6730.48,6710.13,6724.03,6750.43,6721.06,6724.43,6693.95,6645.4,6634.4,6740.16,6793.47,6809.13,6851.3,6866.42,6914.71,6916.02,6941.19,6893.92,6859.15,6868.96,6858.95,6828.54,6868.51,6835.78,6816.9,6838.05,6820.79,6781.51,6745.97,6894.6,6879.42,6826.05,6846.58,6858.7,6776.95,6700.9,6665.63,6673.31,6730.3,6710.28,6813.55,6830.79,6834.77,6911.4,6909.43,6818.04,6807.67,6849.38,6919.42,6899.33,6983.52,7074.34,7033.25,6999.96,7044.39,7097.5,7070.88,7024.01,6977.74,7013.55,6947.55,7000.06,7021.92,7026.9,7020.47,6986.4,7017.64,6958.09,6986.57,6996.26,6954.22,6917.14,6845.42,6790.51,6693.26,6806.9,6843.13,6911.84,6827.98,6730.43,6753.18,6792.74,6749.72,6794.71,6775.77,6777.96,6819.72,6817.71,6829.2,6840.75,6799.47,6772.0,6783.79,6752.93,6730.72,6746.83,6779.84,6902.23,6931.55,6954.21,6890.42,6968.57,6949.19,6999.01,7011.64,7017.16,7043.96,7041.42,7063.68,7068.17,7106.08,7120.26,7142.83,7177.89,7189.74,7195.31,7210.05,7237.77,7275.47,7290.49,7292.37,7337.81,7327.13,7220.38,7247.61,7208.44,7198.44,7151.18,7150.34,7164.43,7161.49,7184.49,7118.48,7099.15,7107.65,7140.75,7188.3,7172.15,7186.22,7188.82,7229.5,7258.75,7278.92,7268.56,7302.41,7277.92,7299.96,7299.86,7274.83,7302.25,7271.37,7243.7,7253.0,7263.44,7382.9,7382.35,7374.26,7350.12,7338.99,7334.61,7314.96,7343.08,7367.08,7357.85,7368.64,7415.95,7424.96,7429.81,7378.34,7324.72,7340.71,7336.82,7293.5,7343.42,7373.72,7369.52,7322.92,7282.69,7321.82,7331.68,7303.2,7349.37,7348.94,7365.5,7348.99,7327.59,7147.5,7114.36,7118.54,7114.55,7264.68,7275.64,7288.72,7237.17,7203.94,7250.05,7234.53,7248.1,7297.43,7300.86,7342.21,7385.24,7386.63,7435.39,7454.37,7522.03,7503.47,7436.42,7470.71,7496.34,7485.29,7514.9,7517.71,7547.63,7526.51,7519.95,7543.77,7547.63,7525.76,7524.95,7478.62,7449.98,7527.33,7511.87,7500.44,7474.4,7419.36,7463.54,7523.81,7472.71,7447.79,7439.29,7424.13,7446.8,7434.36,7387.8,7350.32,7312.72,7377.09,7357.23,7367.6,7337.28,7350.92,7370.03,7329.76,7416.93,7413.44,7378.39,7404.13,7390.22,7430.91,7487.87,7452.91,7377.73,7434.82,7452.32,7443.01,7368.37,7372.0,7423.66,7411.43,7474.77,7511.71,7531.94,7542.73,7498.06,7389.94,7309.96,7353.89,7383.85,7433.03,7387.87,7323.98,7318.88,7381.74,7382.65,7407.06,7401.46,7337.43,7365.26,7430.62,7438.5,7411.47,7372.92,7354.13,7396.98,7377.6,7413.59,7400.69,7379.7,7295.39,7215.47,7253.28,7275.25,7271.95,7263.9,7310.64,7301.29,7285.74,7313.51,7322.82,7372.76,7438.84,7468.11,7467.58,7507.99,7522.87,7507.89,7538.27,7533.81,7556.24,7535.44,7526.97,7516.17,7542.87,7523.04,7523.23,7524.45,7526.54,7447.21,7486.5,7505.03,7487.81,7493.08,7487.96,7555.32,7560.35,7562.28,7513.11,7529.72,7484.1,7432.99,7415.18,7414.42,7372.61,7386.94,7380.68,7389.46,7411.34,7419.02,7417.24,7409.64,7383.9,7460.65,7393.56,7326.67,7300.49,7338.97,7327.5,7348.03,7320.75,7393.96,7453.48,7500.41,7496.51,7448.12,7490.57,7537.01,7544.09,7525.22,7603.98,7592.66,7620.68,7622.88,7687.77,7648.1,7671.11,7695.88,7724.22,7696.51,7731.02,7748.51,7762.94,7778.64,7769.14,7755.93,7725.43,7700.96,7730.79,7715.44,7731.83,7643.43,7615.84,7665.54,7671.53,7587.98,7533.55,7490.39,7443.43,7334.98,7141.4,7279.42,7170.69,7092.43,7177.06,7168.01,7213.97,7234.81,7294.7,7247.66,7246.77,7281.57,7252.39,7244.41,7289.58,7282.45,7231.91,7175.64,7069.9,7115.98,7146.75,7157.84,7203.24,7224.51,7214.76,7138.78,7132.69,7139.76,7164.14,7042.93,7061.27,7038.97,6952.59,6921.94,6888.69,7000.14,7044.74,7056.61,7030.46,7034.01,7199.5,7183.64,7194.75,7266.75,7257.14,7258.34,7264.56,7198.2,7226.05,7317.34,7328.92,7368.17,7398.87,7425.4,7379.32,7421.43,7502.21,7509.3,7520.36,7543.2,7502.69,7567.14,7565.75,7662.52,7700.97,7724.55,7710.98,7722.98,7734.2,7787.97,7778.79,7859.17,7877.45,7788.44,7716.74,7730.28,7632.64,7689.57,7678.2,7701.77,7741.29,7686.8,7712.37,7704.4,7681.07,7737.43,7703.81,7703.71,7765.79,7633.91,7631.33,7603.85,7627.4,7556.44,7682.27,7509.84,7537.92,7621.69,7615.63,7636.93,7547.85,7593.29,7573.09,7603.22,7617.7,7687.99,7692.04,7591.96,7651.33,7661.87,7600.45,7626.33,7676.28,7683.97,7678.79,7655.79,7709.05,7658.26,7663.17,7701.31,7700.85,7748.76,7652.91,7575.93,7659.1,7663.78,7718.48,7776.65,7741.77,7667.01,7642.45,7611.64,7497.87,7556.38,7558.59,7591.26,7565.7,7574.24,7563.22,7577.49,7617.22,7563.21,7516.03,7432.42,7504.6,7457.86,7383.28,7318.96,7277.7,7279.3,7273.54,7313.36,7281.57,7304.04,7302.1,7300.23,7331.12,7367.32,7490.23,7458.41,7507.56,7511.49,7545.44,7510.2,7495.67,7474.55,7510.28,7418.34,7318.54,7233.33,7237.59,7145.74,7006.93,6995.91,7029.22,7059.4,7054.6,7026.99,7049.8,7042.8,6955.21,6962.98,7004.1,6939.56,7026.32,7035.85,7128.1,7114.66,7094.12,7103.84,7040.68,7117.28,7140.68,7105.34,7053.08,7053.76,7033.79,7038.01,7013.88,7000.89,6947.92,7050.23,6960.32,6952.86,7036.0,7016.85,7004.52,7038.95,6980.24,7062.41,7022.76,6921.84,6704.05,6778.11,6721.54,6806.94,6880.19,6877.5,6845.17,6773.24,6701.59,6765.94,6711.93,6721.17,6685.99,6584.68,6733.97,6728.13]}};
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const MOD = [
+  {k:'MLP', name:'MLP', d:'Multilayer perceptron', col:'#2f6fdf', hz:'Hidden units', rec:false},
+  {k:'PS', name:'Pi-Sigma', d:'Pi-Sigma ANN', col:'#e0115f', hz:'Degree', rec:false},
+  {k:'SMN', name:'SMN', d:'Single multiplicative neuron', col:'#13a38a', hz:null, rec:false},
+  {k:'DNM', name:'DNM', d:'Dendritic neuron model', col:'#e8900a', hz:'Dendrites', rec:false},
+  {k:'SRNN', name:'SRNN', d:'Simple recurrent network', col:'#7b4fd6', hz:'Hidden units', rec:true},
+  {k:'LSTM', name:'LSTM', d:'Long short-term memory', col:'#0aa2c0', hz:'Hidden units', rec:true},
+  {k:'GRU', name:'GRU', d:'Gated recurrent unit', col:'#9a6332', hz:'Hidden units', rec:true}
+];
+const ORIG = {
+  MLP:{maxP:5,maxH:5,maxM:1,sel:10,fin:30,ps:30,itr:1000,vmax:1,restart:50,patience:50},
+  PS:{maxP:5,maxH:5,maxM:1,sel:10,fin:30,ps:30,itr:1000,vmax:10,restart:10,patience:20},
+  SMN:{maxP:5,maxH:1,maxM:1,sel:10,fin:30,ps:30,itr:200,vmax:10,restart:50,patience:30},
+  DNM:{maxP:5,maxH:5,maxM:1,sel:5,fin:10,ps:30,itr:1000,vmax:1,restart:30,patience:30},
+  SRNN:{maxP:5,maxH:5,maxM:2,sel:5,fin:30,ps:50,itr:1000,vmax:1,restart:50,patience:50},
+  LSTM:{maxP:5,maxH:5,maxM:5,sel:5,fin:10,ps:50,itr:50,vmax:1,restart:30,patience:50},
+  GRU:{maxP:5,maxH:5,maxM:5,sel:5,fin:10,ps:50,itr:50,vmax:1,restart:30,patience:50}
+};
+const MET = [
+  {k: 'rmse', n: 'RMSE', pct: false, hi: false, d: 'Root mean squared error, in the units of the modelled series. Lower is better.'},
+  {k: 'mape', n: 'MAPE %', pct: true, hi: false, d: 'Mean absolute percentage error (actual values equal to zero are skipped). Lower is better.'},
+  {k: 'smape', n: 'SMAPE %', pct: true, hi: false, d: 'Symmetric MAPE: mean of 2|y − ŷ| / (|y| + |ŷ|), from 0 to 200%. Lower is better.'},
+  {k: 'mase', n: 'MASE', pct: false, hi: false, d: 'Mean absolute scaled error: test MAE divided by the in-sample MAE of the naive random-walk forecast on the training part. Below 1 means better than the naive forecast.'},
+  {k: 'da', n: 'DA %', pct: true, hi: true, d: ''}
+];
+const COLS = [['maxP','Max inputs'],['maxH','Max size'],['maxM','Max layers'],['sel','Search runs'],['fin','Final runs'],['ps','Swarm'],['itr','Iterations'],['vmax','vmax'],['restart','Restart'],['patience','Patience']];
+let S = {}; // per-model settings
+let series = [], dates = [], seriesName = '', raw = [], rawDates = [], rawName = '';
+const TR = {level: 'level', logret: 'log returns (%)', simret: 'simple returns (%)', absret: 'absolute log returns (%)', sqret: 'squared log returns', rollsd: 'rolling std. dev. of log returns (%)'};
+const daMode = () => ($('tr').value === 'logret' || $('tr').value === 'simret') ? 'sign' : 'change';
+let RESULTS = null, running = false;
+
+/* ---------- model list & settings table ---------- */
+$('modList').innerHTML = MOD.map(m => `<label class="mod"><input type="checkbox" id="use_${m.k}" checked><div><b><i class="sw" style="background:${m.col}"></i>${m.name}</b><span>${m.d}</span></div></label>`).join('');
+function preset(kind) {
+  for (const m of MOD) {
+    const o = {...ORIG[m.k]};
+    if (kind === 'quick') { o.maxH = m.k === 'SMN' ? 1 : 3; o.maxM = 1; o.sel = 2; o.fin = 5; o.itr = Math.min(o.itr, 200); }
+    S[m.k] = o;
+  }
+  drawTable();
+}
+function drawTable() {
+  $('ptab').innerHTML = `<tr><th>Model</th>${COLS.map(c => `<th>${c[1]}</th>`).join('')}</tr>` + MOD.map(m => `<tr><td><b>${m.name}</b></td>${COLS.map(([k]) => {
+    const na = (k === 'maxH' && !m.hz) || (k === 'maxM' && !m.rec);
+    return `<td>${na ? '<span class="mut">—</span>' : `<input type="number" data-m="${m.k}" data-k="${k}" value="${S[m.k][k]}" min="${k==='vmax'?0.01:1}" step="${k==='vmax'?'any':1}" aria-label="${m.name} ${k}">`}</td>`;
+  }).join('')}</tr>`).join('');
+  updateCost();
+}
+$('ptab').addEventListener('input', e => {
+  const t = e.target; if (!t.dataset.m) return;
+  const v = parseFloat(t.value); if (Number.isFinite(v) && v > 0) S[t.dataset.m][t.dataset.k] = t.dataset.k === 'vmax' ? v : Math.round(v);
+  updateCost();
+});
+$('modList').addEventListener('change', updateCost);
+$('pQuick').onclick = () => preset('quick');
+$('pOrig').onclick = () => preset('orig');
+function grid(m) {
+  const o = S[m.k], out = [];
+  for (let p = 1; p <= o.maxP; p++) {
+    if (!m.hz) { out.push({p}); continue; }
+    for (let mm = 1; mm <= (m.rec ? o.maxM : 1); mm++)
+      for (let h = 1; h <= o.maxH; h++) out.push(m.rec ? {p, m: mm, h} : {p, h});
+  }
+  return out;
+}
+const chosen = () => MOD.filter(m => $('use_' + m.k).checked);
+function updateCost() {
+  let n = 0; for (const m of chosen()) n += grid(m).length * S[m.k].sel + S[m.k].fin;
+  $('cost').textContent = `This setup trains ${n.toLocaleString('en')} networks in total.`;
+}
+$('nw').value = Math.max(1, Math.min(8, (navigator.hardwareConcurrency || 4) - 1));
+
+/* ---------- data ---------- */
+const order = ['BITCOIN','Crude Oil','Gold','EUR-USD','USD-GBP','S&P Future','Dow Future','Nasdaq Future','Nıkkei 225','CMC Crypto 200','FTSE 100'];
+const nice = k => ({'BITCOIN':'Bitcoin (USD)','Nıkkei 225':'Nikkei 225','S&P Future':'S&P 500 futures','Dow Future':'Dow Jones futures','Nasdaq Future':'Nasdaq 100 futures','Crude Oil':'Crude oil futures','Gold':'Gold futures','EUR-USD':'EUR/USD','USD-GBP':'GBP/USD','CMC Crypto 200':'CMC Crypto 200','FTSE 100':'FTSE 100'}[k] || k);
+$('ds').innerHTML = order.filter(k => DATA[k]).map(k => `<option value="${esc(k)}">${esc(nice(k))} · ${DATA[k].values.length} obs.</option>`).join('') + '<option value="__own" disabled>Your data</option>';
+function setSeries(vals, dts, name) {
+  raw = vals; rawDates = dts || []; rawName = name;
+  applyTransform();
+}
+function applyTransform() {
+  const k = $('tr').value, w = Math.max(2, parseInt($('win').value) || 20);
+  $('winBox').style.display = k === 'rollsd' ? 'block' : 'none';
+  $('trNote').textContent = '';
+  if (k === 'level') { series = raw.slice(); dates = rawDates.slice(); seriesName = rawName; }
+  else {
+    if (raw.some(v => !(v > 0))) {
+      $('tr').value = 'level'; $('trNote').textContent = 'Returns and volatility need strictly positive values; the level series is used.';
+      return applyTransform();
+    }
+    const r = [];
+    for (let i = 1; i < raw.length; i++) r.push(k === 'simret' ? 100 * (raw[i] / raw[i - 1] - 1) : 100 * Math.log(raw[i] / raw[i - 1]));
+    let v, off = 1;
+    if (k === 'logret' || k === 'simret') v = r;
+    else if (k === 'absret') v = r.map(Math.abs);
+    else if (k === 'sqret') v = r.map(x => x * x);
+    else {
+      v = []; off = w;
+      for (let i = w - 1; i < r.length; i++) { const s = r.slice(i - w + 1, i + 1), m = s.reduce((a, b) => a + b, 0) / w; v.push(Math.sqrt(s.reduce((a, b) => a + (b - m) ** 2, 0) / (w - 1))); }
+    }
+    series = v; dates = rawDates.length ? rawDates.slice(off) : [];
+    seriesName = `${rawName} · ${TR[k]}${k === 'rollsd' ? `, window ${w}` : ''}`;
+    if (k === 'logret' || k === 'simret') $('trNote').textContent = 'MAPE and SMAPE are unreliable for returns (values near zero). Directional accuracy compares signs.';
+  }
+  drawSeries(); updateSplit();
+}
+$('tr').onchange = applyTransform;
+$('win').addEventListener('input', applyTransform);
+$('ds').onchange = () => { const d = DATA[$('ds').value]; if (d) { $('col').disabled = true; $('col').innerHTML = '<option>—</option>'; setSeries(d.values, d.dates, nice($('ds').value)); $('dataMsg').textContent = ''; } };
+let table = null;
+function numify(v) {
+  if (typeof v === 'number') return v;
+  if (v == null) return NaN;
+  let s = String(v).trim().replace(/\s/g, '');
+  if (/^-?\d{1,3}(\.\d{3})+,\d+$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');
+  else if (/^-?\d+,\d+$/.test(s)) s = s.replace(',', '.');
+  else s = s.replace(/,/g, '');
+  return s === '' ? NaN : Number(s);
+}
+function useTable(rows, name) {
+  rows = rows.filter(r => r && r.some(c => c !== '' && c != null));
+  if (!rows.length) { $('dataMsg').textContent = 'No data found in the file.'; return; }
+  const r1 = rows[1] || [];
+  const header = rows[0].some((c, j) => c !== '' && c != null && !Number.isFinite(numify(c)) && Number.isFinite(numify(r1[j])));
+  const body = header ? rows.slice(1) : rows, ncol = Math.max(...rows.map(r => r.length));
+  const cols = [];
+  for (let j = 0; j < ncol; j++) {
+    const v = body.map(r => numify(r[j])), ok = v.filter(Number.isFinite).length;
+    if (ok >= Math.max(10, body.length * 0.8)) cols.push({j, label: header ? String(rows[0][j] ?? `Column ${j+1}`) : `Column ${j+1}`});
+  }
+  if (!cols.length) { $('dataMsg').textContent = 'No numeric column with enough values was found.'; return; }
+  table = {body, name};
+  const pref = cols.find(c => /close/i.test(c.label)) || cols[cols.length - 1];
+  $('col').innerHTML = cols.map(c => `<option value="${c.j}" ${c === pref ? 'selected' : ''}>${esc(c.label)}</option>`).join('');
+  $('col').disabled = cols.length < 2;
+  $('ds').value = '__own';
+  pickCol();
+}
+function pickCol() {
+  const j = +$('col').value;
+  const vals = table.body.map(r => numify(r[j])).filter(Number.isFinite);
+  const dropped = table.body.length - vals.length;
+  setSeries(vals, [], table.name);
+  $('dataMsg').textContent = `Loaded ${vals.length} values from ${table.name}` + (dropped ? ` (${dropped} empty or non-numeric rows skipped).` : '.');
+}
+$('col').onchange = () => table && pickCol();
+function parseText(txt) {
+  const lines = txt.split(/\r?\n/);
+  const sep = lines.some(l => l.includes('\t')) ? '\t' : lines.some(l => l.includes(';')) ? ';' : lines.some(l => /,/.test(l) && !/^\s*-?[\d.]+,\d+\s*$/.test(l)) ? ',' : /\s+/;
+  return lines.map(l => l.split(sep).map(c => c.trim().replace(/^"|"$/g, '')));
+}
+function loadXLSX() {
+  return new Promise((res, rej) => {
+    if (window.XLSX) return res(window.XLSX);
+    const s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+    s.onload = () => res(window.XLSX); s.onerror = () => rej(new Error('Excel reader could not be loaded'));
+    document.head.appendChild(s);
+  });
+}
+$('file').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    if (/\.xlsx?$/i.test(f.name)) {
+      $('dataMsg').textContent = 'Reading Excel file…';
+      const X = await loadXLSX(), wb = X.read(await f.arrayBuffer(), {type: 'array'});
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      useTable(X.utils.sheet_to_json(ws, {header: 1, raw: true, defval: ''}), f.name + (wb.SheetNames.length > 1 ? ` (sheet “${wb.SheetNames[0]}”)` : ''));
+    } else useTable(parseText(await f.text()), f.name);
+  } catch (err) { $('dataMsg').textContent = 'Could not read the file: ' + err.message; }
+};
+$('pasteBtn').onclick = () => { $('paste').style.display = 'block'; $('pasteUse').style.display = 'inline-block'; $('paste').focus(); };
+$('pasteUse').onclick = () => {
+  const txt = $('paste').value.trim();
+  let tok = txt.split(/[\s;]+/);
+  if (tok.length < 3 && txt.includes(',')) tok = txt.split(',');
+  const v = tok.map(numify).filter(Number.isFinite);
+  if (v.length < 20) { $('dataMsg').textContent = 'Please paste at least 20 numbers.'; return; }
+  $('ds').value = '__own'; $('col').disabled = true; table = null;
+  setSeries(v, [], 'pasted values'); $('dataMsg').textContent = `Using ${v.length} pasted values.`;
+};
+['ntest', 'nval'].forEach(id => $(id).addEventListener('input', () => { drawSeries(); updateSplit(); }));
+const nT = () => Math.max(2, parseInt($('ntest').value) || 14), nV = () => Math.max(2, parseInt($('nval').value) || 14);
+function updateSplit() {
+  const n = series.length, t = nT(), v = nV();
+  $('splitInfo').innerHTML = `<span><b>${esc(seriesName)}</b> · ${n} observations</span><span><i style="background:var(--mut)"></i>Training ${n - t - v}</span><span><i style="background:#e8a10a"></i>Validation ${v}</span><span><i style="background:var(--acc)"></i>Test ${t}</span>`;
+}
+
+/* ---------- charts (plain SVG) ---------- */
+const fmt = v => { const a = Math.abs(v); if (a < 1e-12) return '0'; return a >= 1000 ? v.toLocaleString('en', {maximumFractionDigits: 0}) : a >= 1 ? v.toFixed(2) : a >= 0.1 ? v.toFixed(4) : v.toPrecision(4); };
+function axes(W, H, pad, lo, hi, nx, xlab) {
+  let g = '';
+  const raw = (hi - lo) / (W < 520 ? 3 : 5), mag = 10 ** Math.floor(Math.log10(raw)), st = [1, 2, 2.5, 5, 10].map(f => f * mag).find(f => f >= raw);
+  for (let v = Math.ceil(lo / st) * st; v <= hi + 1e-12; v += st) {
+    const y = H - pad.b - (H - pad.t - pad.b) * (v - lo) / (hi - lo);
+    g += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${pad.l - 8}" y="${y + 4}" text-anchor="end" font-size="12" fill="var(--mut)">${esc(fmt(v))}</text>`;
+  }
+  if (xlab) xlab.forEach(([i, lab], q) => {
+    const x = pad.l + (W - pad.l - pad.r) * i / Math.max(1, nx - 1), an = q === 0 ? 'start' : q === xlab.length - 1 ? 'end' : 'middle';
+    g += `<text x="${x}" y="${H - pad.b + 18}" text-anchor="${an}" font-size="12" fill="var(--mut)">${esc(lab)}</text>`;
+  });
+  return g;
+}
+const path = (vals, X, Y) => vals.map((v, i) => Number.isFinite(v) ? `${i && Number.isFinite(vals[i-1]) ? 'L' : 'M'}${X(i).toFixed(1)},${Y(v).toFixed(1)}` : '').join('');
+function xLabels(n, labelOf, W) {
+  const k = W < 520 ? 3 : 6, out = [];
+  for (let i = 0; i < k; i++) { const idx = Math.round((n - 1) * i / (k - 1)); out.push([idx, labelOf(idx)]); }
+  return out;
+}
+const shortDate = d => d ? d.replace(/(\w{3})\s(\d{1,2}),?\s(\d{4})/, '$1 $3') : '';
+function drawSeries() {
+  const s = $('seriesSvg'), W = s.clientWidth, H = s.clientHeight; if (!W || !series.length) return;
+  const pad = {l: 64, r: 12, t: 12, b: 28}, n = series.length, t = nT(), v = nV();
+  let lo = Math.min(...series), hi = Math.max(...series); const m = (hi - lo) * 0.05 || 1; lo -= m; hi += m;
+  const X = i => pad.l + (W - pad.l - pad.r) * i / (n - 1), Y = y => H - pad.b - (H - pad.t - pad.b) * (y - lo) / (hi - lo);
+  const xv = X(Math.max(0, n - t - v - 0.5)), xt = X(Math.max(0, n - t - 0.5));
+  s.innerHTML = `<rect x="${xv}" y="${pad.t}" width="${Math.max(0, xt - xv)}" height="${H - pad.t - pad.b}" fill="var(--val)"/><rect x="${xt}" y="${pad.t}" width="${Math.max(0, X(n - 1) - xt)}" height="${H - pad.t - pad.b}" fill="var(--tst)"/>` +
+    axes(W, H, pad, lo, hi, n, xLabels(n, i => dates[i] ? shortDate(dates[i]) : String(i + 1), W)) +
+    `<path d="${path(series, X, Y)}" fill="none" stroke="var(--ink)" stroke-width="1.6"/>`;
+}
+const hidden = new Set();
+function drawForecast() {
+  const s = $('fcSvg'), W = s.clientWidth, H = s.clientHeight; if (!W || !RESULTS) return;
+  const R = RESULTS, t = R.ntest, ctx = Math.min(2 * t, R.series.length - t), n = ctx + t;
+  const act = R.series.slice(R.series.length - n);
+  const lines = R.models.filter(r => r.best && !hidden.has(r.k)).map(r => ({col: r.col, v: Array(ctx).fill(NaN).concat(r.best.test)}));
+  const all = act.concat(...lines.map(l => l.v.filter(Number.isFinite)));
+  let lo = Math.min(...all), hi = Math.max(...all); const m = (hi - lo) * 0.06 || 1; lo -= m; hi += m;
+  const pad = {l: 64, r: 12, t: 12, b: 28};
+  const X = i => pad.l + (W - pad.l - pad.r) * i / (n - 1), Y = y => H - pad.b - (H - pad.t - pad.b) * (y - lo) / (hi - lo);
+  const off = R.series.length - n, xt = X(ctx - 0.5);
+  s.innerHTML = `<rect x="${xt}" y="${pad.t}" width="${X(n - 1) - xt}" height="${H - pad.t - pad.b}" fill="var(--tst)" opacity=".6"/>` +
+    axes(W, H, pad, lo, hi, n, xLabels(n, i => R.dates[off + i] ? R.dates[off + i].replace(/,?\s\d{4}$/, '') : String(off + i + 1), W)) +
+    `<path d="${path(act, X, Y)}" fill="none" stroke="var(--ink)" stroke-width="2.4"/>` + act.map((v, i) => `<circle cx="${X(i)}" cy="${Y(v)}" r="2.6" fill="var(--ink)"/>`).join('') +
+    lines.map(l => `<path d="${path(l.v, X, Y)}" fill="none" stroke="${l.col}" stroke-width="1.8"/>`).join('') +
+    `<text x="${xt + 6}" y="${pad.t + 16}" font-size="12" fill="var(--mut)">test set</text>`;
+}
+function drawStrip() {
+  const s = $('stripSvg'), W = s.clientWidth, H = s.clientHeight; if (!W || !RESULTS) return;
+  const M = MET.find(x => x.k === metric), sc = M.pct ? 100 : 1, val = u => sc * u[M.k];
+  $('stripTitle').textContent = `Spread of test ${M.n} across final runs`;
+  const ms = RESULTS.models.filter(r => r.runs && r.runs.length);
+  if (!ms.length) { s.innerHTML = ''; return; }
+  const vals = ms.flatMap(r => r.runs.map(val)).filter(Number.isFinite);
+  if (!vals.length) { s.innerHTML = ''; return; }
+  let lo = Math.min(...vals), hi = Math.max(...vals); const m = (hi - lo) * 0.08 || lo * 0.05 || 1; lo -= m; hi += m;
+  const pad = {l: 64, r: 12, t: 10, b: 30}, bw = (W - pad.l - pad.r) / ms.length;
+  const Y = y => H - pad.b - (H - pad.t - pad.b) * (y - lo) / (hi - lo);
+  let g = axes(W, H, pad, lo, hi, 0, null);
+  ms.forEach((r, k) => {
+    const cx = pad.l + bw * (k + 0.5), R = rng(k + 1);
+    for (const u of r.runs) if (Number.isFinite(val(u))) g += `<circle cx="${cx + (R() - 0.5) * Math.min(bw * 0.5, 40)}" cy="${Y(val(u))}" r="3.4" fill="${r.col}" opacity=".75"/>`;
+    const md = r.st[M.k] ? r.st[M.k].median : NaN;
+    if (Number.isFinite(md))
+    g += `<line x1="${cx - Math.min(bw * 0.35, 30)}" x2="${cx + Math.min(bw * 0.35, 30)}" y1="${Y(md)}" y2="${Y(md)}" stroke="var(--ink)" stroke-width="2.2"/>`;
+    g += `<text x="${cx}" y="${H - 9}" text-anchor="middle" font-size="12" fill="var(--mut)">${esc(r.name)}</text>`;
+  });
+  s.innerHTML = g;
+}
+const ro = new ResizeObserver(() => { drawSeries(); drawForecast(); drawStrip(); });
+ro.observe($('seriesFig')); ro.observe($('fcSvg').parentNode);
+
+/* ---------- worker pool ---------- */
+const SRC = $('engine-src').textContent;
+(0, eval)(SRC.replace(/if \(typeof module[\s\S]*$/, '') + ';window.__runTask=runTask;window.__rng=rng;');
+const rng = window.__rng;
+let pool = [], queue = [], busy = new Map(), nextId = 1, useWorkers = true;
+function makePool(n) {
+  killPool();
+  try {
+    const url = URL.createObjectURL(new Blob([SRC], {type: 'text/javascript'}));
+    for (let i = 0; i < n; i++) { const w = new Worker(url); w.onmessage = onMsg; w.onerror = e => { useWorkers = false; }; w.idle = true; pool.push(w); }
+  } catch (e) { useWorkers = false; pool = []; }
+}
+function killPool() { pool.forEach(w => w.terminate()); pool = []; busy.clear(); }
+function onMsg(e) {
+  const {id, res, error} = e.data, job = busy.get(id); busy.delete(id);
+  const w = e.target; w.idle = true;
+  if (job) error ? job.rej(new Error(error)) : job.res(res);
+  pump();
+}
+function pump() {
+  if (!running) return;
+  if (!useWorkers) {
+    if (queue.length && !pump.loop) {
+      pump.loop = true;
+      setTimeout(() => { pump.loop = false; const j = queue.shift(); if (j) { try { j.res(window.__runTask(j.task)); } catch (e) { j.rej(e); } } pump(); }, 0);
+    }
+    return;
+  }
+  for (const w of pool) {
+    if (!queue.length) break;
+    if (!w.idle) continue;
+    const j = queue.shift(), id = nextId++; w.idle = false; busy.set(id, j);
+    w.postMessage({id, task: j.task});
+  }
+}
+const submit = task => new Promise((res, rej) => { queue.push({task, res, rej}); pump(); });
+
+/* ---------- experiment ---------- */
+function seedOf(...a) { let h = 2166136261 >>> 0; for (const v of a) { h ^= (v >>> 0); h = Math.imul(h, 16777619) >>> 0; h ^= h >>> 13; } return h >>> 0; }
+function stats(v) {
+  v = v.filter(Number.isFinite); const n = v.length; if (!n) return null;
+  const s = [...v].sort((a, b) => a - b), mean = v.reduce((a, b) => a + b, 0) / n;
+  const q = p => { const pos = n * p - 0.5; if (pos <= 0) return s[0]; if (pos >= n - 1) return s[n - 1]; const i = Math.floor(pos); return s[i] + (pos - i) * (s[i + 1] - s[i]); };
+  const sd = n > 1 ? Math.sqrt(v.reduce((a, b) => a + (b - mean) ** 2, 0) / (n - 1)) : 0;
+  return {mean, median: q(0.5), sd, iqr: q(0.75) - q(0.25), min: s[0], max: s[n - 1]};
+}
+const arch = (m, c) => m.rec ? `${c.p} inputs, ${c.m} layer${c.m > 1 ? 's' : ''}, ${c.h} unit${c.h > 1 ? 's' : ''}` : m.k === 'SMN' ? `${c.p} inputs` : `${c.p} inputs, ${c.h} ${m.k === 'PS' ? 'degree' : m.k === 'DNM' ? 'dendrites' : 'hidden'}`;
+const psoOf = o => ({ps: o.ps, itr: o.itr, vmax: o.vmax, restart: o.restart, patience: o.patience, tol: 1e-3, w1: 0.4, w2: 0.9, c1i: 2, c1f: 1, c2i: 1, c2f: 2});
+let done = 0, total = 0, t0 = 0;
+function tick() {
+  done++; const f = done / total; $('bar').style.width = (100 * f).toFixed(1) + '%';
+  const el = (Date.now() - t0) / 1000, eta = f > 0.02 ? el / f - el : NaN;
+  $('status').textContent = `Trained ${done} of ${total} networks · ${Math.round(el)} s elapsed` + (Number.isFinite(eta) ? ` · about ${eta > 90 ? Math.round(eta / 60) + ' min' : Math.round(eta) + ' s'} left` : '');
+}
+async function runModel(m, R) {
+  const o = S[m.k], pso = psoOf(o), base = +$('seed').value | 0, mi = MOD.indexOf(m);
+  const xval = R.series.slice(0, R.series.length - R.ntest);
+  const G = grid(m);
+  const B = await Promise.all(G.map((c, gi) => Promise.all(Array.from({length: o.sel}, (_, r) =>
+    submit({model: m.k, cfg: c, series: xval, ntest: R.nval, pso, da: R.da, seed: seedOf(base, mi, 1, gi, r)}).then(x => { tick(); return x; })
+  )).then(rs => { const v = rs.map(x => x.rmse), st = stats(v); return {cfg: c, mean: st ? st.mean : Infinity, sd: st ? st.sd : NaN}; })));
+  const ok = B.filter(b => Number.isFinite(b.mean));
+  const rec = {k: m.k, name: m.name, col: m.col, B};
+  if (!ok.length) { for (let i = 0; i < o.fin; i++) tick(); rec.fail = 'The series is too short for every architecture of this model.'; return rec; }
+  const best = ok.reduce((a, b) => b.mean < a.mean ? b : a);
+  rec.cfg = best.cfg; rec.arch = arch(m, best.cfg);
+  rec.runs = await Promise.all(Array.from({length: o.fin}, (_, r) =>
+    submit({model: m.k, cfg: best.cfg, series: R.series, ntest: R.ntest, pso, da: R.da, seed: seedOf(base, mi, 2, r), wantPred: true}).then(x => { tick(); return x; })));
+  rec.st = {}; for (const M of MET) rec.st[M.k] = stats(rec.runs.map(u => (M.pct ? 100 : 1) * u[M.k]));
+  rec.best = rec.runs.reduce((a, b) => b.rmse < a.rmse ? b : a);
+  return rec;
+}
+$('go').onclick = async () => {
+  const ms = chosen(), t = nT(), v = nV();
+  if (!ms.length) { $('status').textContent = 'Choose at least one model.'; return; }
+  if (series.length < t + v + 20) { $('status').textContent = `The series needs at least ${t + v + 20} observations for these test and validation sizes.`; return; }
+  RESULTS = {series: series.slice(), dates: dates.slice(), name: seriesName, tr: $('tr').value, da: daMode(), lastPrice: raw[raw.length - 1], ntest: t, nval: v, seed: +$('seed').value | 0, models: [], settings: JSON.parse(JSON.stringify(S))};
+  total = ms.reduce((a, m) => a + grid(m).length * S[m.k].sel + S[m.k].fin, 0); done = 0; t0 = Date.now();
+  running = true; useWorkers = true; queue = [];
+  makePool(Math.max(1, Math.min(32, parseInt($('nw').value) || 2)));
+  $('go').disabled = true; $('stop').disabled = false; $('bar').style.width = '0';
+  $('results').style.display = 'block'; hidden.clear();
+  $('status').textContent = `Starting ${total} training runs…`;
+  try {
+    await Promise.all(ms.map(m => runModel(m, RESULTS).then(r => {
+      RESULTS.models.push(r); RESULTS.models.sort((a, b) => MOD.findIndex(x => x.k === a.k) - MOD.findIndex(x => x.k === b.k)); renderResults(false);
+    })));
+    const el = Math.round((Date.now() - t0) / 1000);
+    $('status').textContent = `Finished: ${total} networks trained in ${el >= 120 ? Math.round(el / 60) + ' min' : el + ' s'}.`;
+    renderResults(true);
+  } catch (e) {
+    if (running) $('status').textContent = 'Error: ' + e.message;
+  } finally { running = false; killPool(); $('go').disabled = false; $('stop').disabled = true; }
+};
+$('stop').onclick = () => {
+  running = false; const q = queue; queue = []; q.forEach(j => j.rej(new Error('stopped')));
+  busy.forEach(j => j.rej(new Error('stopped'))); killPool();
+  $('status').textContent = 'Stopped. Models that finished before stopping are shown below.';
+  $('go').disabled = false; $('stop').disabled = true;
+};
+
+/* ---------- results ---------- */
+let metric = 'rmse';
+const isRet = () => RESULTS && (RESULTS.tr === 'logret' || RESULTS.tr === 'simret');
+const implied = r => RESULTS.tr === 'logret' ? RESULTS.lastPrice * Math.exp(r / 100) : RESULTS.lastPrice * (1 + r / 100);
+const mval = (M, v) => !Number.isFinite(v) ? '—' : M.pct ? v.toFixed(2) : M.k === 'mase' ? v.toFixed(3) : fmt(v);
+function statTable() {
+  const M = MET.find(x => x.k === metric);
+  $('mtabs').innerHTML = MET.map(x => `<button role="tab" aria-selected="${x.k === metric}" data-m="${x.k}">${x.n}</button>`).join('');
+  $('mdesc').textContent = M.k === 'da' ? (RESULTS.da === 'sign' ? 'Directional accuracy (%): share of test points where the forecast return has the same sign as the actual return. Higher is better; 50% is a coin toss.' : 'Directional accuracy (%): share of test points where the forecast moves in the same direction from the previous actual value as the actual value does. Higher is better.') : M.d;
+  const rs = RESULTS.models.filter(r => r.st && r.st[M.k]), F = ['mean', 'median', 'sd', 'iqr', 'min', 'max'];
+  const bestOf = f => (M.hi ? Math.max : Math.min)(...rs.map(r => r.st[M.k][f]));
+  const ret = isRet();
+  const hdr = `<tr><th>Model</th><th style="text-align:left">Selected architecture</th><th>Mean</th><th>Median</th><th>Std. dev.</th><th>IQR</th><th>Min</th><th>Max</th><th>Next value</th>${ret ? '<th>Implied next price</th>' : ''}</tr>`;
+  $('tStat').innerHTML = hdr + RESULTS.models.map(r => r.fail ? `<tr><td><b>${esc(r.name)}</b></td><td style="text-align:left" colspan="${ret ? 9 : 8}" class="mut">${esc(r.fail)}</td></tr>` : !r.st ? '' :
+    `<tr><td><b>${esc(r.name)}</b></td><td style="text-align:left">${esc(r.arch)}</td>${F.map(f => { const v = r.st[M.k] ? r.st[M.k][f] : NaN; return `<td class="${rs.length > 1 && Number.isFinite(v) && v === bestOf(f) && f !== 'sd' && f !== 'iqr' ? 'best' : ''}">${esc(mval(M, v))}</td>`; }).join('')}<td>${esc(fmt(r.best.next))}</td>${ret ? `<td>${esc(fmt(implied(r.best.next)))}</td>` : ''}</tr>`).join('');
+}
+$('mtabs').addEventListener('click', e => { const k = e.target.dataset.m; if (!k) return; metric = k; statTable(); drawStrip(); });
+function renderResults(final) {
+  const R = RESULTS;
+  $('resTitle').textContent = `4 · Results · ${R.name}`;
+  $('resNote').textContent = `${R.series.length} observations · validation ${R.nval} · test ${R.ntest} · seed ${R.seed}. Highlighted: best value per column (lowest error, highest DA).` + (final ? '' : ' More models are still running…');
+  statTable();
+  $('legend').innerHTML = `<label><i style="background:var(--ink);height:4px"></i>Actual</label>` + R.models.filter(r => r.best).map(r => `<label><input type="checkbox" data-k="${r.k}" ${hidden.has(r.k) ? '' : 'checked'}><i style="background:${r.col}"></i>${esc(r.name)}</label>`).join('');
+  drawForecast(); drawStrip();
+  $('details').innerHTML = R.models.map(r => {
+    const B = [...r.B].sort((a, b) => a.mean - b.mean), m = MOD.find(x => x.k === r.k);
+    return `<details class="det"><summary><i class="sw" style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${r.col};margin-right:8px"></i>${esc(r.name)}${r.arch ? ' · ' + esc(r.arch) : ''}</summary><div class="cols">
+      <div><p class="small mut">Architecture search: mean (std. dev.) validation RMSE over ${R.settings[r.k].sel} runs, best first.</p><div class="scroll"><table><tr><th>Architecture</th><th>Mean RMSE</th><th>Std. dev.</th></tr>${B.map(b => `<tr><td>${esc(arch(m, b.cfg))}</td><td>${Number.isFinite(b.mean) ? esc(fmt(b.mean)) : '—'}</td><td>${Number.isFinite(b.sd) ? esc(fmt(b.sd)) : '—'}</td></tr>`).join('')}</table></div></div>
+      <div>${r.runs ? `<p class="small mut">Final runs with the selected architecture on the test set.</p><div class="scroll"><table><tr><th>Run</th><th>Seed</th><th>RMSE</th><th>MAPE %</th><th>SMAPE %</th><th>MASE</th><th>DA %</th><th>Iter.</th></tr>${r.runs.map((u, i) => `<tr><td>${i + 1}${u === r.best ? ' ★' : ''}</td><td>${u.seed}</td>${MET.map(M => `<td>${esc(mval(M, (M.pct ? 100 : 1) * u[M.k]))}</td>`).join('')}<td>${u.iters}</td></tr>`).join('')}</table></div>` : ''}</div></div></details>`;
+  }).join('');
+}
+$('legend').addEventListener('change', e => { const k = e.target.dataset.k; if (!k) return; e.target.checked ? hidden.delete(k) : hidden.add(k); drawForecast(); });
+function csv() {
+  const R = RESULTS, L = [], q = s => `"${String(s).replace(/"/g, '""')}"`;
+  const F = ['mean','median','sd','iqr','min','max'], ret = isRet();
+  L.push(`# Series,${q(R.name)},n,${R.series.length},validation,${R.nval},test,${R.ntest},seed,${R.seed},directional_accuracy,${R.da === 'sign' ? 'sign of return' : 'direction of change'}`);
+  L.push('', '# Summary (MAPE, SMAPE and DA in %)', ['model', 'architecture', ...MET.flatMap(M => F.map(f => M.k + '_' + f)), 'next_value', ...(ret ? ['implied_next_price'] : [])].join(','));
+  for (const r of R.models) if (r.st) L.push([r.name, q(r.arch), ...MET.flatMap(M => F.map(f => r.st[M.k] ? r.st[M.k][f] : '')), r.best.next, ...(ret ? [implied(r.best.next)] : [])].join(','));
+  const ms = R.models.filter(r => r.best), n = R.series.length;
+  L.push('', '# Test-set forecasts (best run of each model)', ['observation', 'date', 'actual', ...ms.map(r => r.name)].join(','));
+  for (let i = 0; i < R.ntest; i++) { const t = n - R.ntest + i; L.push([t + 1, q(R.dates[t] || ''), R.series[t], ...ms.map(r => r.best.test[i])].join(',')); }
+  L.push('', '# Final runs', 'model,run,seed,rmse,mape_pct,smape_pct,mase,da_pct,iterations,train_mse');
+  for (const r of R.models) if (r.runs) r.runs.forEach((u, i) => L.push([r.name, i + 1, u.seed, u.rmse, 100 * u.mape, 100 * u.smape, u.mase, 100 * u.da, u.iters, u.mse].join(',')));
+  L.push('', '# Architecture search (validation RMSE)', 'model,inputs,layers,size,mean_rmse,sd_rmse');
+  for (const r of R.models) for (const b of r.B) L.push([r.name, b.cfg.p, b.cfg.m ?? '', b.cfg.h ?? '', b.mean, b.sd].join(','));
+  return L.join('\n');
+}
+$('dl').onclick = () => {
+  if (!RESULTS) return;
+  try {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv()], {type: 'text/csv'}));
+    a.download = 'ann_forecasting_' + RESULTS.name.replace(/[^\w]+/g, '_') + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+  } catch (e) { $('cp').click(); }
+};
+$('cp').onclick = async () => {
+  if (!RESULTS) return; const t = csv(), box = $('copyBox');
+  try { await navigator.clipboard.writeText(t); $('cp').textContent = 'Copied'; setTimeout(() => $('cp').textContent = 'Copy results as CSV', 1500); }
+  catch (e) { box.style.display = 'block'; box.value = t; box.select(); }
+};
+
+preset('quick');
+$('ds').value = 'BITCOIN'; $('ds').onchange();
+}
+</script>
+</body>
+</html>
