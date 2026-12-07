@@ -1,0 +1,825 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DeepDenT Forecasting</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&display=swap">
+<style>/* VOICE: clinical, precise research instrument; calm, no decoration.
+   IDEA: a laboratory analysis bench — specimen (data) in, readout (chart + tables) out.
+   PICTURE: the live forecast chart, large, at the top of the results column.
+   COLOUR and TYPE: deep instrument blue field, white ground, signal orange for forecasts; IBM Plex Sans.
+   LAYOUT: blue header band, then a two-column bench (controls left, readout right), stacking below 900px. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1218);--panel:light-dark(#f4f6f9,#151b24);--ink:light-dark(#141821,#e7ebf1);--muted:light-dark(#5b6472,#9aa4b2);--line:light-dark(#dde2e9,#283140);--blue:#1d4e89;--blue2:light-dark(#1d4e89,#6fa3e0);--org:#e4572e;--ok:light-dark(#1b7f4c,#55c08a);--bad:light-dark(#b3261e,#f08a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.band{padding:clamp(22px,3.5vw,48px) max(4vw,16px)}
+header.band{background:var(--blue);color:#fff}
+header h1{font-size:clamp(26px,3.6vw,42px);line-height:1.08;margin:0 0 10px;text-wrap:balance;font-weight:600;max-width:1000px}
+header p{margin:0;max-width:880px;color:#d6e2f2}
+header a{color:#fff}
+.wrap{max-width:1320px;margin:0 auto}
+.bench{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:28px;align-items:start}
+@media(max-width:900px){.bench{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin-bottom:16px}
+.card h2{font-size:17px;margin:0 0 10px;font-weight:600}
+.card h3{font-size:15px;margin:14px 0 6px;font-weight:600}
+label{display:block;font-size:14px;color:var(--muted);margin:8px 0 3px}
+input,select,textarea,button{font:inherit;font-size:16px;color:var(--ink)}
+input[type=number],select,textarea{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:8px 10px;min-height:40px}
+textarea{min-height:120px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;resize:vertical}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible{outline:3px solid var(--org);outline-offset:1px}
+.row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
+.row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 10px}
+button{min-height:44px;padding:8px 16px;border-radius:8px;border:1px solid var(--line);background:var(--bg);cursor:pointer}
+button.primary{background:var(--org);border-color:var(--org);color:#fff;font-weight:600}
+button:disabled{opacity:.5;cursor:not-allowed}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.muted{color:var(--muted);font-size:14px}
+details summary{cursor:pointer;font-weight:600;font-size:15px;min-height:32px}
+.prog{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin:10px 0 6px}
+.prog i{display:block;height:100%;width:0;background:var(--org);transition:width .3s}
+.fig{position:relative;min-height:360px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.fig.small{min-height:220px}
+.ln{fill:none;stroke-width:1.8}.ln.act{stroke:var(--muted);stroke-width:1.5}.ln.fit{stroke:var(--blue2)}.ln.tst{stroke:var(--org);stroke-width:2.2}.ln.fc{stroke:var(--org);stroke-dasharray:6 4;stroke-width:2.2}
+.grid{stroke:var(--line)}.mark{stroke:var(--muted);stroke-dasharray:3 3}.hair{stroke:var(--muted)}
+.ax{fill:var(--muted);font-size:12px}
+.tip{position:absolute;background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:6px 9px;font-size:13px;pointer-events:none;box-shadow:0 4px 14px rgba(0,0,0,.12);white-space:nowrap}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:14px;color:var(--muted);margin-top:6px}
+.sw{display:inline-block;width:16px;height:3px;vertical-align:middle;margin-right:6px;background:var(--muted)}
+.sw.fit{background:var(--blue2)}.sw.tst{background:var(--org)}.sw.fc{background:repeating-linear-gradient(90deg,var(--org) 0 5px,transparent 5px 8px)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:14px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.kpi b{display:block;font-size:clamp(20px,2.4vw,28px);line-height:1.15;font-weight:600}
+.kpi span{font-size:13px;color:var(--muted)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{font-weight:600;color:var(--muted)}
+.scroll{overflow-x:auto}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:14px}
+.step{border-left:4px solid var(--blue2);background:var(--panel);padding:10px 12px;border-radius:0 8px 8px 0}
+.step b{display:block}
+.pill{display:inline-block;padding:1px 9px;border-radius:999px;font-size:13px;border:1px solid var(--line);margin:2px 4px 2px 0}
+.pill.on{background:var(--blue);color:#fff;border-color:var(--blue)}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+.empty{padding:40px 16px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:10px}
+.log{max-height:140px;overflow:auto;font-size:13px;color:var(--muted)}
+.notes li{margin-bottom:6px}
+footer{font-size:14px;color:var(--muted)}
+@media(max-width:600px){.row3{grid-template-columns:repeat(2,minmax(0,1fr))}table{font-size:13px}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+  <h1>DeepDenT: deep dendritic artificial neural network for forecasting</h1>
+  <p>Interactive implementation of Egrioglu &amp; Bas (2024), <i>Artificial Intelligence Review</i> 57, 171 — <a href="https://doi.org/10.1007/s10462-024-10790-7" target="_blank" rel="noopener">doi:10.1007/s10462-024-10790-7</a>. Hyperparameters are chosen on a validation block, the model is trained by particle swarm optimization, and test performance is summarised over repeated random initialisations. Everything runs in your browser; no data leave your computer.</p>
+</div></header>
+
+<main class="band"><div class="wrap bench">
+<div>
+
+<section class="card">
+  <h2>1. Data</h2>
+  <label for="dataText">Paste a series (one value per line, or a CSV/TSV with a header)</label>
+  <textarea id="dataText" spellcheck="false" placeholder="112&#10;118&#10;132&#10;..."></textarea>
+  <div id="colWrap" hidden><label for="colSel">Column</label><select id="colSel"></select></div>
+  <label for="fileIn">…or upload a .csv / .txt file</label>
+  <input id="fileIn" type="file" accept=".csv,.txt,.tsv">
+  <div class="btns"><button type="button" data-example="airline">Example: airline passengers</button><button type="button" data-example="nlar">Example: simulated NLAR</button></div>
+  <p class="muted" id="dataInfo">No numeric data yet.</p>
+  <p class="muted" id="dataNote">Use a dot as the decimal separator, or a semicolon-separated file with decimal commas.</p>
+</section>
+<section class="card">
+  <h2>2. Design</h2>
+  <div class="row3">
+    <div><label for="ntest">Test size</label><input id="ntest" type="number" min="1" value="12"></div>
+    <div><label for="nval">Validation size</label><input id="nval" type="number" min="1" value="12"></div>
+    <div><label for="nf">Forecast horizon</label><input id="nf" type="number" min="0" value="12"></div>
+  </div>
+  <h3>Hyperparameter grid (from – to)</h3>
+  <div class="row">
+    <div><label for="p1">Inputs p (lags 1…p)</label><div class="row"><input id="p1" type="number" min="1" value="1"><input id="p2" type="number" min="1" value="5" aria-label="p to"></div></div>
+    <div><label for="h1">Time steps h</label><div class="row"><input id="h1" type="number" min="1" value="1"><input id="h2" type="number" min="1" value="3" aria-label="h to"></div></div>
+    <div><label for="m1">Dendrites m</label><div class="row"><input id="m1" type="number" min="1" value="1"><input id="m2" type="number" min="1" value="2" aria-label="m to"></div></div>
+    <div><label for="q1">Hidden layers q</label><div class="row"><input id="q1" type="number" min="1" value="1"><input id="q2" type="number" min="1" value="2" aria-label="q to"></div></div>
+  </div>
+  <div class="row">
+    <div><label for="runs">Runs per configuration</label><input id="runs" type="number" min="1" value="2"></div>
+    <div><label for="reps">Final repetitions</label><input id="reps" type="number" min="1" value="10"></div>
+  </div>
+  <label for="shown">Run shown in chart and forecasts</label>
+  <select id="shown"><option value="median">Run with median test RMSE (representative)</option><option value="best">Run with lowest test RMSE (as in the original code)</option></select>
+  <p class="muted" id="gridInfo"></p>
+</section>
+
+<details class="card" id="psoBox">
+  <summary>Particle swarm optimization settings</summary>
+  <div class="row3">
+    <div><label for="ps">Swarm size</label><input id="ps" type="number" min="5" value="30"></div>
+    <div><label for="itr">Max iterations</label><input id="itr" type="number" min="10" value="200"></div>
+    <div><label for="vmax">Max velocity</label><input id="vmax" type="number" step="0.1" value="1"></div>
+    <div><label for="w1">Inertia start</label><input id="w1" type="number" step="0.05" value="0.9"></div>
+    <div><label for="w2">Inertia end</label><input id="w2" type="number" step="0.05" value="0.4"></div>
+    <div><label for="restart">Restart every</label><input id="restart" type="number" min="0" value="100"></div>
+    <div><label for="c1i">c1 start</label><input id="c1i" type="number" step="0.1" value="2"></div>
+    <div><label for="c1f">c1 end</label><input id="c1f" type="number" step="0.1" value="1"></div>
+    <div><label for="patience">Early-stop patience</label><input id="patience" type="number" min="1" value="30"></div>
+    <div><label for="c2i">c2 start</label><input id="c2i" type="number" step="0.1" value="1"></div>
+    <div><label for="c2f">c2 end</label><input id="c2f" type="number" step="0.1" value="2"></div>
+    <div><label for="tol">Tolerance</label><input id="tol" type="number" step="0.0001" value="0.001"></div>
+  </div>
+  <div class="row3">
+    <div><label for="margin">Scaling headroom</label><input id="margin" type="number" step="0.05" min="0" value="0"></div>
+    <div><label for="seed">Base seed</label><input id="seed" type="number" placeholder="random"></div>
+    <div><label for="nworkers">Parallel workers</label><input id="nworkers" type="number" min="1" max="16"></div>
+  </div>
+  <p class="muted">Positions start in U(0,1); velocities are clamped to ±max velocity; inertia and acceleration coefficients change linearly over the iterations. The swarm is re-initialised every "Restart every" iterations (0 = never), keeping personal and global bests. Training stops early when the relative change of the best MSE stays below the tolerance for "patience" iterations. Scaling headroom widens the min–max range of the training data by this fraction on each side (0 = plain min–max).</p>
+</details>
+
+<section class="card">
+  <div class="btns" style="margin-top:0"><button class="primary" id="runBtn" type="button">Run analysis</button><button id="stopBtn" type="button" disabled>Cancel</button></div>
+  <div class="prog"><i id="bar"></i></div>
+  <div class="muted" id="status">Ready.</div>
+  <div class="log" id="log"></div>
+</section>
+</div>
+
+<div>
+  <section>
+    <div class="kpis" id="kpis"></div>
+    <div class="fig" id="chart"><div class="empty">Load a series to begin. The chart shows the data split, then fitted values, test predictions and forecasts.</div></div>
+    <div class="legend" id="legend"></div>
+  </section>
+  <section id="results" hidden>
+    <div class="card" style="margin-top:16px">
+      <h2>Test-set performance over <span id="repN"></span> repetitions</h2>
+      <div class="scroll"><table id="statTab"></table></div>
+      <p class="muted">sMAPE = mean 2|e|/(|y|+|ŷ|)·100; MASE scaled by the in-sample one-step naive MAE; REIMAE = naive MAE / model MAE (&gt;1 beats the random walk); DA = directional accuracy (%).</p>
+    </div>
+    <div class="card">
+      <h2>Forecasts</h2>
+      <div class="scroll"><table id="fcTab"></table></div>
+      <div class="btns"><button id="dlPred" type="button">Predictions &amp; forecasts (CSV)</button><button id="dlRuns" type="button">All repetitions (CSV)</button><button id="dlGrid" type="button">Grid search (CSV)</button></div>
+      <p class="muted" id="dlStatus"></p>
+    </div>
+    <div class="card">
+      <h2>Validation grid search</h2>
+      <div class="scroll"><table id="gridTab"></table></div>
+      <p class="muted">Configurations ranked by their lowest validation RMSE over runs; the top one is used for the final model.</p>
+    </div>
+  </section>
+  <details class="card notes" style="margin-top:16px">
+    <summary>Method and implementation notes</summary>
+    <ol>
+      <li><b>Model.</b> Each dendritic cell multiplies logistic synapses within a dendrite, sums the dendrites in the membrane and applies a logistic soma. Cells are stacked in q layers and unrolled over h time steps; time step j of layer 1 receives the lag vector (y<sub>t−h+j−1</sub>, …, y<sub>t−h+j−p</sub>) and the previous step's hidden state; higher layers receive the hidden state of the layer below. Weights are shared over time steps. The output layer combines the h top-layer hidden states: ŷ<sub>t</sub> = f(Σ v<sub>j</sub>H<sub>j</sub> + b).</li>
+      <li><b>Procedure.</b> Data are min–max scaled with training-block statistics. Each grid configuration is trained on the training block and scored by RMSE on the validation block; the best configuration is retrained on training + validation data for the chosen number of repetitions and evaluated one step ahead on the test block. Forecasts beyond the data are recursive.</li>
+      <li><b>Corrections relative to the MATLAB code</b> (DDNMoutput.m, DNMdga.m, DNMpsom.m, hatametrik.m):
+        <ul>
+          <li>output-layer weights are now used (they were overwritten by the dendrite sum); unused soma parameters were removed from the parameter vector;</li>
+          <li>inputs/targets are aligned so that y<sub>t</sub> is predicted from data up to y<sub>t−1</sub> (the original loop skipped the most recent observation);</li>
+          <li>recurrent links run between consecutive time steps inside each window in every layer;</li>
+          <li>test data are scaled and unscaled with the same training statistics;</li>
+          <li>PSO: the restart counter is incremented, inertia decreases 0.9 → 0.4, and the early-stop counter resets on improvement;</li>
+          <li>sMAPE uses the standard 2|e|/(|y|+|ŷ|) definition (the original divided by 2(|y|+|ŷ|)).</li>
+        </ul></li>
+      <li>Training is by PSO instead of the differential evolution used in the article, so results will differ numerically from the published tables.</li>
+    </ol>
+  </details>
+</div>
+</div></main>
+<footer class="band"><div class="wrap">DeepDenT web implementation · Erol Eğrioğlu &amp; Eren Baş, Giresun University · computations run locally in the browser.</div></footer>
+
+<script id="core">/* ===================================================================
+   DeepDenT core library (shared by both web apps)
+   Port of the MATLAB code with corrections; training by PSO.
+   Runs inside a Web Worker (or on the main thread as a fallback).
+   =================================================================== */
+'use strict';
+
+/* ---------------- Random numbers (seeded, reproducible) ---------------- */
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/* ---------------- Basic statistics ---------------- */
+function mean(a) { let s = 0; for (let i = 0; i < a.length; i++) s += a[i]; return s / a.length; }
+function median(a) { const b = Array.from(a).sort((x, y) => x - y); const n = b.length; return n % 2 ? b[(n - 1) / 2] : (b[n / 2 - 1] + b[n / 2]) / 2; }
+function std(a) { const m = mean(a); let s = 0; for (const v of a) s += (v - m) * (v - m); return a.length > 1 ? Math.sqrt(s / (a.length - 1)) : 0; }
+function quantile(a, p) { // MATLAB-like (prctile) linear interpolation
+  const b = Array.from(a).sort((x, y) => x - y); const n = b.length;
+  if (n === 1) return b[0];
+  const pos = n * p - 0.5;
+  if (pos <= 0) return b[0]; if (pos >= n - 1) return b[n - 1];
+  const lo = Math.floor(pos); return b[lo] + (pos - lo) * (b[lo + 1] - b[lo]);
+}
+function iqr(a) { return quantile(a, 0.75) - quantile(a, 0.25); }
+function summaryStats(a) { return { mean: mean(a), median: median(a), std: std(a), iqr: iqr(a), min: Math.min(...a), max: Math.max(...a) }; }
+
+/* ---------------- Small linear algebra ---------------- */
+// Inverse of a symmetric positive (semi)definite matrix via Gauss-Jordan with pivoting.
+function invMat(A) {
+  const n = A.length; const M = A.map((r, i) => { const z = new Array(2 * n).fill(0); for (let j = 0; j < n; j++) z[j] = r[j]; z[n + i] = 1; return z; });
+  for (let c = 0; c < n; c++) {
+    let piv = c; for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[piv][c])) piv = r;
+    if (Math.abs(M[piv][c]) < 1e-12) { M[piv][c] += 1e-8; } // tiny ridge for near-singular systems
+    [M[c], M[piv]] = [M[piv], M[c]];
+    const d = M[c][c]; for (let j = 0; j < 2 * n; j++) M[c][j] /= d;
+    for (let r = 0; r < n; r++) if (r !== c) { const f = M[r][c]; if (f !== 0) for (let j = 0; j < 2 * n; j++) M[r][j] -= f * M[c][j]; }
+  }
+  return M.map(r => r.slice(n));
+}
+// OLS helper: X is array of rows. Returns object able to refit quickly for new y.
+function olsPrep(X) {
+  const n = X.length, k = X[0].length;
+  const XtX = Array.from({ length: k }, () => new Array(k).fill(0));
+  for (const r of X) for (let i = 0; i < k; i++) for (let j = 0; j < k; j++) XtX[i][j] += r[i] * r[j];
+  const inv = invMat(XtX);
+  return {
+    n, k, inv,
+    fit(y) {
+      const Xty = new Array(k).fill(0);
+      for (let t = 0; t < n; t++) for (let i = 0; i < k; i++) Xty[i] += X[t][i] * y[t];
+      const b = new Array(k).fill(0);
+      for (let i = 0; i < k; i++) for (let j = 0; j < k; j++) b[i] += inv[i][j] * Xty[j];
+      let sse = 0; const fitted = new Array(n), res = new Array(n);
+      for (let t = 0; t < n; t++) { let f = 0; for (let i = 0; i < k; i++) f += X[t][i] * b[i]; fitted[t] = f; res[t] = y[t] - f; sse += res[t] * res[t]; }
+      return { b, sse, fitted, res };
+    }
+  };
+}
+
+/* ---------------- Error metrics (corrected) ---------------- */
+// actual, pred: test values; train: in-sample series used for MASE scaling; m: MASE season (1 = non-seasonal)
+function metrics(actual, pred, train, m, prevActual) {
+  const n = actual.length; let se = 0, ape = 0, sape = 0, ae = 0, aeNaive = 0, da = 0;
+  for (let i = 0; i < n; i++) {
+    const e = actual[i] - pred[i];
+    se += e * e; ae += Math.abs(e);
+    ape += Math.abs(e / actual[i]);
+    const den = Math.abs(actual[i]) + Math.abs(pred[i]);
+    sape += den === 0 ? 0 : 2 * Math.abs(e) / den;               // standard sMAPE (fix: original divided by 2(|a|+|f|))
+    const naive = i === 0 ? prevActual : actual[i - 1];          // random-walk forecast
+    aeNaive += Math.abs(actual[i] - naive);
+  }
+  for (let i = 0; i < n - 1; i++) if ((actual[i + 1] - actual[i]) * (pred[i + 1] - actual[i]) > 0) da++;
+  m = m || 1; let sc = 0, c = 0;
+  for (let t = m; t < train.length; t++) { sc += Math.abs(train[t] - train[t - m]); c++; }  // in-sample scaling only
+  return {
+    RMSE: Math.sqrt(se / n), MAPE: 100 * ape / n, SMAPE: 100 * sape / n,
+    MASE: (ae / n) / (sc / c), REIMAE: aeNaive / ae, DA: n > 1 ? 100 * da / (n - 1) : NaN
+  };
+}
+
+/* ---------------- Time-series tools ---------------- */
+function acf(x, nlags) {
+  const n = x.length, m = mean(x); let c0 = 0; for (const v of x) c0 += (v - m) * (v - m);
+  const r = [1];
+  for (let k = 1; k <= nlags; k++) { let s = 0; for (let t = 0; t < n - k; t++) s += (x[t] - m) * (x[t + k] - m); r.push(s / c0); }
+  return r;
+}
+function pacf(x, nlags) { // Durbin–Levinson
+  const r = acf(x, nlags); const out = [1]; let phi = [];
+  for (let k = 1; k <= nlags; k++) {
+    let num = r[k], den = 1;
+    for (let j = 1; j < k; j++) { num -= phi[j - 1] * r[k - j]; den -= phi[j - 1] * r[j]; }
+    const pkk = num / den; const nphi = new Array(k);
+    for (let j = 1; j < k; j++) nphi[j - 1] = phi[j - 1] - pkk * phi[k - j - 1];
+    nphi[k - 1] = pkk; phi = nphi; out.push(pkk);
+  }
+  return out;
+}
+// Seasonality test (seasondet.m, corrected Bartlett SE: 1 + 2*sum_{i<s} r_i^2)
+function seasonTest(x, s) {
+  const r = acf(x, s); let sum = 0; for (let i = 1; i < s; i++) sum += r[i] * r[i];
+  const bound = 1.645 * Math.sqrt((1 + 2 * sum) / x.length);
+  return { seasonal: Math.abs(r[s]) > bound, rs: r[s], bound };
+}
+// Augmented Dickey–Fuller test, lag order by AIC, MacKinnon (2010) 5% critical values.
+const MACKINNON5 = { nc: [-1.94100, -0.2686, -3.365, 31.223], c: [-2.86154, -2.8903, -4.234, -40.040], ct: [-3.41049, -4.3904, -9.036, -45.374] };
+function adfTest(y, model, maxLag) {
+  model = model || 'c'; const n = y.length;
+  const dy = []; for (let t = 1; t < n; t++) dy.push(y[t] - y[t - 1]);
+  if (maxLag === undefined) maxLag = Math.floor(12 * Math.pow(n / 100, 0.25));
+  maxLag = Math.max(0, Math.min(maxLag, Math.floor((n - 1) / 3) - 1));
+  const build = (k, start) => { // rows for t = start..n-2 over dy index
+    const X = [], Y = [];
+    for (let t = start; t < dy.length; t++) {
+      const row = [y[t]]; // y_{t-1} relative to dy[t] = y[t+1]-y[t]
+      if (model !== 'nc') row.push(1);
+      if (model === 'ct') row.push(t);
+      for (let i = 1; i <= k; i++) row.push(dy[t - i]);
+      X.push(row); Y.push(dy[t]);
+    }
+    return { X, Y };
+  };
+  let bestK = 0, bestAIC = Infinity;
+  for (let k = 0; k <= maxLag; k++) {
+    const { X, Y } = build(k, maxLag); if (X.length <= X[0].length + 1) break;
+    const f = olsPrep(X).fit(Y); const T = X.length;
+    const aic = T * Math.log(f.sse / T) + 2 * X[0].length;
+    if (aic < bestAIC) { bestAIC = aic; bestK = k; }
+  }
+  const { X, Y } = build(bestK, bestK); const pr = olsPrep(X); const f = pr.fit(Y);
+  const T = X.length, k = X[0].length; const s2 = f.sse / (T - k);
+  const tau = f.b[0] / Math.sqrt(s2 * pr.inv[0][0]);
+  const c = MACKINNON5[model]; const cv = c[0] + c[1] / T + c[2] / (T * T) + c[3] / (T * T * T);
+  return { stationary: tau < cv, tau, cv, lag: bestK };
+}
+// Candidate lags from PACF (autolagdetermin.m); bounds ±2/sqrt(n) as in MATLAB parcorr
+function pacfLags(x, maxLag) {
+  const p = pacf(x, maxLag); const b = 2 / Math.sqrt(x.length); const L = [];
+  for (let k = 1; k <= maxLag; k++) if (Math.abs(p[k]) > b) L.push(k);
+  return { lags: L.length ? L : [1], pacf: p, bound: b };
+}
+
+/* ---------------- DeepDenT model ---------------- */
+const sig = z => 1 / (1 + Math.exp(-z));
+// Parameter vector layout per layer l (input dim d = p for l=0, 1 otherwise):
+//   Wx[d*m] Dx[d*m] Wh[m] Dh[m] ks ds ; then output layer: Vout[h] bias
+function nParams(p, h, m, q) { return (2 * p * m + 2 * m + 2) + (q - 1) * (4 * m + 2) + h + 1; }
+
+// One forecast from one input window. lv: Float64Array(h*p), lv[j*p+i] = lag i at time step j.
+// Fixes vs. MATLAB: output weights are used (were overwritten by the dendrite sum),
+// recurrent links run between time steps inside a window in every layer, no dead parameters.
+function forward(P, lv, p, h, m, q, Hbuf) {
+  let off = 0; const Hc = Hbuf[0], Hp = Hbuf[1];
+  for (let l = 0; l < q; l++) {
+    const d = l === 0 ? p : 1;
+    const Wx = off, Dx = off + d * m, Wh = off + 2 * d * m, Dh = Wh + m, ks = P[Dh + m], ds = P[Dh + m + 1];
+    off = Dh + m + 2;
+    for (let j = 0; j < h; j++) {
+      let V = 0;
+      for (let k = 0; k < m; k++) {
+        let pr = 1;
+        if (l === 0) { const b = j * p; for (let i = 0; i < p; i++) pr *= sig(P[Wx + i * m + k] * lv[b + i] + P[Dx + i * m + k]); }
+        else pr *= sig(P[Wx + k] * Hp[j] + P[Dx + k]);
+        if (j > 0) pr *= sig(P[Wh + k] * Hc[j - 1] + P[Dh + k]);
+        V += pr;
+      }
+      Hc[j] = sig(ks * (V - ds));                    // soma
+    }
+    for (let j = 0; j < h; j++) Hp[j] = Hc[j];
+  }
+  let o = P[off + h]; for (let j = 0; j < h; j++) o += P[off + j] * Hp[j];
+  return sig(o);
+}
+
+// Build input windows for targets k = kStart..kEnd (inclusive) of normalized series z.
+// Fix: target z[k] uses lags up to z[k-1] (the MATLAB loop skipped the latest observation).
+function buildWindows(z, lags, h, kStart, kEnd, fixMean) {
+  const p = lags.length, N = kEnd - kStart + 1; const W = new Float64Array(Math.max(N, 0) * h * p);
+  for (let r = 0; r < N; r++) {
+    const k = kStart + r;
+    for (let j = 0; j < h; j++) for (let i = 0; i < p; i++) {
+      W[(r * h + j) * p + i] = (fixMean && fixMean.idx !== i) ? fixMean.means[i] : z[k - h + 1 + j - lags[i]];
+    }
+  }
+  return { W, N };
+}
+function predictWindows(P, Wd, p, h, m, q) {
+  const out = new Float64Array(Wd.N); const Hbuf = [new Float64Array(h), new Float64Array(h)];
+  for (let r = 0; r < Wd.N; r++) out[r] = forward(P, Wd.W.subarray(r * h * p, (r + 1) * h * p), p, h, m, q, Hbuf);
+  return out;
+}
+function firstTarget(lags, h) { return Math.max(...lags) + h - 1; }
+
+/* ---------------- PSO training (DNMpsom.m, corrected) ---------------- */
+// opts: {ps, itr, vmax, wStart, wEnd, c1i, c1f, c2i, c2f, restart, patience, tol}
+function trainPSO(zTrain, lags, h, m, q, opts, rnd, onIter) {
+  const p = lags.length, D = nParams(p, h, m, q);
+  const k0 = firstTarget(lags, h), kEnd = zTrain.length - 1;
+  if (kEnd - k0 + 1 < 3) throw new Error('Training set too short for these lags/time steps.');
+  const Wd = buildWindows(zTrain, lags, h, k0, kEnd); const Y = zTrain.slice(k0, kEnd + 1);
+  const Hbuf = [new Float64Array(h), new Float64Array(h)];
+  const fitness = P => { let s = 0; for (let r = 0; r < Wd.N; r++) { const e = forward(P, Wd.W.subarray(r * h * p, (r + 1) * h * p), p, h, m, q, Hbuf) - Y[r]; s += e * e; } return s / Wd.N; };
+  const { ps, itr, vmax } = opts;
+  const newSwarm = () => { const A = [], V = []; for (let i = 0; i < ps; i++) { const a = new Float64Array(D), v = new Float64Array(D); for (let d = 0; d < D; d++) { a[d] = rnd(); v[d] = (2 * rnd() - 1) * vmax; } A.push(a); V.push(v); } return { A, V }; };
+  let { A, V } = newSwarm();
+  const pid = A.map(a => a.slice()), msep = A.map(a => fitness(a));
+  let gi = 0; for (let i = 1; i < ps; i++) if (msep[i] < msep[gi]) gi = i;
+  let gbest = pid[gi].slice(), gmse = msep[gi];
+  let old = Infinity, still = 0, sinceRestart = 0, it = 0;
+  for (it = 1; it <= itr; it++) {
+    const frac = it / itr;
+    const w = opts.wStart + (opts.wEnd - opts.wStart) * frac;      // inertia (default 0.9 -> 0.4)
+    const c1 = opts.c1i + (opts.c1f - opts.c1i) * frac, c2 = opts.c2i + (opts.c2f - opts.c2i) * frac;
+    for (let i = 0; i < ps; i++) {
+      const a = A[i], v = V[i], pb = pid[i];
+      for (let d = 0; d < D; d++) {
+        let nv = w * v[d] + c1 * rnd() * (pb[d] - a[d]) + c2 * rnd() * (gbest[d] - a[d]);
+        nv = nv > vmax ? vmax : nv < -vmax ? -vmax : nv; v[d] = nv; a[d] += nv;
+      }
+      const f = fitness(a);
+      if (f <= msep[i]) { msep[i] = f; pid[i] = a.slice(); }
+      if (f < gmse) { gmse = f; gbest = a.slice(); }
+    }
+    sinceRestart++;
+    if (opts.restart > 0 && sinceRestart >= opts.restart) { ({ A, V } = newSwarm()); sinceRestart = 0; } // fix: counter is incremented
+    if (Math.abs((old - gmse) / gmse) < opts.tol) still++; else still = 0;                            // fix: reset on improvement
+    if (still > opts.patience) break;
+    old = gmse;
+    if (onIter && it % 10 === 0) onIter(it, gmse);
+  }
+  return { P: gbest, mse: gmse, iters: Math.min(it, itr), nParams: D };
+}
+
+/* ---------------- Normalization ---------------- */
+function scaler(train, margin) { margin = margin || 0; const r0 = (Math.max(...train) - Math.min(...train)) || 1; const lo = Math.min(...train) - margin * r0, hi = Math.max(...train) + margin * r0; const r = hi - lo; return { lo, hi, fwd: v => (v - lo) / r, inv: v => v * r + lo }; }
+
+/* ---------------- Bootstrap partial F tests (AFM, corrected) ---------------- */
+// Regress target on [1, yhat_1..yhat_p] where yhat_j = output with all inputs except lag j fixed at their means.
+// Residual bootstrap under H0 (reduced model), upper-tail p-values. Uses training data only (no forecasts appended).
+function significance(P, z, trainEnd, lags, h, m, q, B, rnd) {
+  const p = lags.length, k0 = firstTarget(lags, h), kEnd = trainEnd - 1;
+  const full = buildWindows(z, lags, h, k0, kEnd);
+  const means = new Array(p).fill(0);
+  for (let r = 0; r < full.N; r++) for (let i = 0; i < p; i++) means[i] += full.W[(r * h + h - 1) * p + i];
+  for (let i = 0; i < p; i++) means[i] /= full.N;
+  const cols = []; for (let j = 0; j < p; j++) cols.push(predictWindows(P, buildWindows(z, lags, h, k0, kEnd, { idx: j, means }), p, h, m, q));
+  const y = Array.from(z.slice(k0, kEnd + 1)); const n = y.length;
+  const X = []; for (let t = 0; t < n; t++) { const r = [1]; for (let j = 0; j < p; j++) r.push(cols[j][t]); X.push(r); }
+  const prF = olsPrep(X); const fF = prF.fit(y); const dfE = n - p - 1;
+  if (dfE < 2) return { pvals: new Array(p).fill(1), pOverall: 1 };
+  const Fstat = (sseR, sseF, df1) => ((sseR - sseF) / df1) / (sseF / dfE);
+  const boot = (Xr, df1) => {
+    const prR = olsPrep(Xr); const fR = prR.fit(y); const F0 = Fstat(fR.sse, fF.sse, df1);
+    const rc = fR.res; const mr = mean(rc); let ge = 0; const ys = new Array(n);
+    for (let b = 0; b < B; b++) {
+      for (let t = 0; t < n; t++) ys[t] = fR.fitted[t] + rc[Math.floor(rnd() * n)] - mr;
+      const Fb = Fstat(prR.fit(ys).sse, prF.fit(ys).sse, df1);
+      if (Fb >= F0) ge++;
+    }
+    return { F: F0, p: (ge + 1) / (B + 1) };
+  };
+  const pvals = [], Fs = [];
+  for (let j = 0; j < p; j++) { const Xr = X.map(r => r.filter((_, c) => c !== j + 1)); const o = boot(Xr, 1); pvals.push(o.p); Fs.push(o.F); }
+  const ov = boot(X.map(() => [1]), p);
+  return { pvals, F: Fs, pOverall: ov.p, Foverall: ov.F };
+}
+
+/* ---------------- Differencing helpers (AFM) ---------------- */
+function transform(y, s, sd, d) {
+  let DS = sd ? y.slice(s).map((v, i) => v - y[i]) : y.slice();
+  let DS2 = d ? DS.slice(1).map((v, i) => v - DS[i]) : DS;
+  return { w: DS2, off: (sd ? s : 0) + (d ? 1 : 0) };
+}
+// Undo differencing for a value predicted at original index t, using series Y (actuals and/or earlier forecasts)
+function untransform(wv, Y, t, s, sd, d) {
+  if (sd && d) return wv + Y[t - s] + Y[t - 1] - Y[t - s - 1];
+  if (sd) return wv + Y[t - s];
+  if (d) return wv + Y[t - 1];
+  return wv;
+}
+
+/* ===================================================================
+   JOB 1: DeepDenT (AI Review 2024) — one training run
+   =================================================================== */
+// job: {x, nTrain, lags, h, m, q, pso, seed, nf, wantSeries}
+// Model trained on x[0..nTrain-1]; evaluated one-step-ahead on x[nTrain..end].
+function runDeepDenT(job, progress) {
+  const rnd = mulberry32(job.seed); const x = job.x, nT = job.nTrain;
+  const sc = scaler(x.slice(0, nT), job.margin); const z = x.map(sc.fwd);
+  const { lags, h, m, q } = job; const p = lags.length;
+  const tr = trainPSO(z.slice(0, nT), lags, h, m, q, job.pso, rnd, progress);
+  const k0 = firstTarget(lags, h);
+  const allW = buildWindows(z, lags, h, k0, x.length - 1);
+  const predAll = Array.from(predictWindows(tr.P, allW, p, h, m, q), sc.inv);
+  const fit = predAll.slice(0, nT - k0), test = predAll.slice(nT - k0);
+  const actual = x.slice(nT);
+  const met = metrics(actual, test, x.slice(0, nT), 1, x[nT - 1]);
+  const out = { metrics: met, mseTrain: tr.mse, iters: tr.iters, nParams: tr.nParams, seed: job.seed };
+  if (job.wantSeries) {
+    out.fit = fit; out.test = test; out.k0 = k0;
+    // recursive multi-step forecasts beyond the end of the series
+    const zz = z.slice(); const fc = [];
+    for (let i = 0; i < (job.nf || 0); i++) {
+      const k = zz.length; zz.push(0);
+      const Wd = buildWindows(zz, lags, h, k, k); const v = predictWindows(tr.P, Wd, p, h, m, q)[0];
+      zz[k] = v; fc.push(sc.inv(v));
+    }
+    out.forecast = fc;
+  }
+  return out;
+}
+
+/* ===================================================================
+   JOB 2: Automatic DeepDenT (Sci Rep 2025) — one (h,m,q) run with
+   iterative input elimination (AFMDeepDNM.m, corrected)
+   =================================================================== */
+// job: {y, nTrain, nEval, s, sd, d, candLags, fallback, h, m, q, pso, B, alpha, seed, nf, wantSeries}
+// y: original series used in this phase; first nTrain points are training, next nEval are evaluated.
+function runAFM(job, progress) {
+  const rnd = mulberry32(job.seed); const { y, s, sd, d, h, m, q } = job;
+  const nTr = job.nTrain, nEv = job.nEval;
+  const T = transform(y, s, sd, d); const w = T.w, off = T.off;
+  const wTrainEnd = nTr - off;                                   // w indices < wTrainEnd are training
+  const sc = scaler(w.slice(0, wTrainEnd), job.margin); const z = w.map(sc.fwd);
+  let lags = job.candLags.slice(); const history = []; let tr, sigr = null, fellBack = false;
+  for (let guard = 0; guard < 50; guard++) {
+    tr = trainPSO(z.slice(0, wTrainEnd), lags, h, m, q, job.pso, rnd, progress);
+    sigr = significance(tr.P, z, wTrainEnd, lags, h, m, q, job.B, rnd);
+    history.push({ lags: lags.slice(), pvals: sigr.pvals.slice(), pOverall: sigr.pOverall });
+    const keep = lags.filter((_, i) => sigr.pvals[i] < job.alpha);
+    if (sigr.pOverall >= job.alpha || keep.length === 0) {            // invalid model -> fallback input
+      lags = job.fallback.slice(); fellBack = true;
+      tr = trainPSO(z.slice(0, wTrainEnd), lags, h, m, q, job.pso, rnd, progress);
+      sigr = null; break;
+    }
+    if (keep.length === lags.length) break;
+    lags = keep;
+  }
+  const p = lags.length, k0 = firstTarget(lags, h);
+  // one-step-ahead predictions on transformed scale, mapped back to original scale with actual past values
+  const allW = buildWindows(z, lags, h, k0, w.length - 1);
+  const predW = Array.from(predictWindows(tr.P, allW, p, h, m, q), sc.inv);
+  const predY = predW.map((v, r) => untransform(v, y, k0 + r + off, s, sd, d));
+  const evalStart = nTr - (k0 + off);
+  const evalPred = predY.slice(evalStart, evalStart + nEv), evalAct = y.slice(nTr, nTr + nEv);
+  const met = metrics(evalAct, evalPred, y.slice(0, nTr), sd ? s : 1, y[nTr - 1]);
+  const out = { metrics: met, lags, fellBack, history, mseTrain: tr.mse, iters: tr.iters, nParams: tr.nParams, seed: job.seed, h, m, q };
+  if (job.wantSeries) {
+    out.fit = predY.slice(0, evalStart); out.fitStart = k0 + off; out.evalPred = evalPred;
+    const Y = y.slice(), zz = z.slice(); const fc = [];
+    for (let i = 0; i < (job.nf || 0); i++) {
+      const k = zz.length; zz.push(0);
+      const v = sc.inv(predictWindows(tr.P, buildWindows(zz, lags, h, k, k), p, h, m, q)[0]);
+      zz[k] = sc.fwd(v);
+      const t = Y.length; Y.push(0); Y[t] = untransform(v, Y, t, s, sd, d); fc.push(Y[t]);
+    }
+    out.forecast = fc;
+  }
+  return out;
+}
+
+/* ---------------- Worker message handling ---------------- */
+if (typeof self !== 'undefined' && typeof window === 'undefined' && typeof importScripts === 'function') {
+  self.onmessage = e => {
+    const { id, kind, job } = e.data;
+    try {
+      const fn = kind === 'afm' ? runAFM : runDeepDenT;
+      const res = fn(job, (it, mse) => self.postMessage({ id, type: 'progress', it, mse }));
+      self.postMessage({ id, type: 'done', res });
+    } catch (err) { self.postMessage({ id, type: 'error', message: String(err && err.message || err) }); }
+  };
+}
+if (typeof module !== 'undefined') module.exports = { mulberry32, acf, pacf, seasonTest, adfTest, pacfLags, transform, untransform, metrics, runDeepDenT, runAFM, significance, summaryStats, nParams, scaler };
+</script>
+<script>/* ---------- Shared UI helpers ---------- */
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = (v, d = 4) => (v === undefined || v === null || !isFinite(v)) ? '–' : (Math.abs(v) >= 1e5 || (Math.abs(v) < 1e-3 && v !== 0) ? v.toExponential(2) : v.toFixed(d));
+const num = (id, def) => { const v = parseFloat($(id).value); return isFinite(v) ? v : def; };
+const int = (id, def) => { const v = parseInt($(id).value, 10); return isFinite(v) ? v : def; };
+const range = (a, b) => { const r = []; for (let i = Math.min(a, b); i <= Math.max(a, b); i++) r.push(i); return r; };
+
+/* ---------- Example data ---------- */
+const EXAMPLES = {
+  airline: { name: 'Airline passengers 1949–1960 (monthly, s = 12)', s: 12, data: [112,118,132,129,121,135,148,148,136,119,104,118,115,126,141,135,125,149,170,170,158,133,114,140,145,150,178,163,172,178,199,199,184,162,146,166,171,180,193,181,183,218,230,242,209,191,172,194,196,196,236,235,229,243,264,272,237,211,180,201,204,188,235,227,234,264,302,293,259,229,203,229,242,233,267,269,270,315,364,347,312,274,237,278,284,277,317,313,318,374,413,405,355,306,271,306,315,301,356,348,355,422,465,467,404,347,305,336,340,318,362,348,363,435,491,505,404,359,310,337,360,342,406,396,420,472,548,559,463,407,362,405,417,391,419,461,472,535,622,606,508,461,390,432] },
+  nlar: { name: 'Simulated nonlinear AR(2), n = 250 (s = 0)', s: 0, data: (() => { const r = mulberry32(2024); const g = () => { let u = 0; for (let i = 0; i < 12; i++) u += r(); return u - 6; }; const x = [0, 0]; for (let t = 2; t < 280; t++) x.push(0.5 * x[t - 1] + 0.3 * x[t - 2] * Math.exp(-x[t - 1] * x[t - 1]) + 0.4 * Math.sin(x[t - 2]) + 0.3 * g()); return x.slice(30).map(v => +(v + 10).toFixed(4)); })() }
+};
+
+/* ---------- Data parsing ---------- */
+function parseTable(text) {
+  const lines = text.trim().split(/\r?\n/).filter(l => l.trim() !== '');
+  if (!lines.length) return { headers: [], cols: [] };
+  const first = lines[0];
+  const cnt = ch => (first.match(new RegExp(ch === '\t' ? '\t' : '\\' + ch, 'g')) || []).length;
+  let delim = null; const cands = [[';', cnt(';')], ['\t', cnt('\t')], [',', cnt(',')]];
+  for (const [c, k] of cands) if (k > 0) { delim = c; break; }
+  const toNum = s => { s = s.trim().replace(/^"|"$/g, ''); if (delim !== ',' && /^-?[\d.]*\d,\d+$/.test(s)) s = s.replace(/\./g, '').replace(',', '.'); return s === '' ? NaN : Number(s); };
+  if (!delim && lines.length === 1) { // one line of numbers separated by spaces
+    return { headers: ['Series'], cols: [lines[0].trim().split(/\s+/).map(toNum)] };
+  }
+  const rows = lines.map(l => delim ? l.split(delim) : [l]);
+  const hasHeader = rows[0].some(c => isNaN(toNum(c)) && c.trim() !== '');
+  const ncol = Math.max(...rows.map(r => r.length));
+  const headers = []; const cols = [];
+  for (let j = 0; j < ncol; j++) {
+    const vals = rows.slice(hasHeader ? 1 : 0).map(r => toNum(r[j] || ''));
+    const ok = vals.filter(v => isFinite(v)).length;
+    if (ok >= Math.max(3, 0.8 * vals.length)) { headers.push(hasHeader ? rows[0][j].trim() : 'Column ' + (j + 1)); cols.push(vals.filter(v => isFinite(v))); }
+  }
+  return { headers, cols };
+}
+
+/* ---------- Line chart (SVG, responsive) ---------- */
+// series: [{name, x0, y:[...], cls}] ; marks: [{x, label}]
+function lineChart(host, series, marks, legendHost) {
+  host.innerHTML = '<svg></svg><div class="tip" hidden></div>';
+  const s = host.querySelector('svg'), tip = host.querySelector('.tip');
+  const all = series.flatMap(se => se.y.map((v, i) => [se.x0 + i, v])).filter(p => isFinite(p[1]));
+  if (!all.length) return;
+  const xmin = Math.min(...all.map(p => p[0])), xmax = Math.max(...all.map(p => p[0]));
+  let ymin = Math.min(...all.map(p => p[1])), ymax = Math.max(...all.map(p => p[1])); const pad = (ymax - ymin) * 0.06 || 1; ymin -= pad; ymax += pad;
+  const draw = () => {
+    const W = s.clientWidth, H = s.clientHeight; if (!W || !H) return;
+    const L = W < 520 ? 40 : 56, R = 12, T = 12, B = 28;
+    const X = v => L + (v - xmin) / ((xmax - xmin) || 1) * (W - L - R), Y = v => T + (ymax - v) / (ymax - ymin) * (H - T - B);
+    let g = '';
+    const nt = W < 520 ? 4 : 6;
+    for (let i = 0; i <= nt; i++) { const v = ymin + (ymax - ymin) * i / nt, y = Y(v); g += `<line class="grid" x1="${L}" x2="${W - R}" y1="${y}" y2="${y}"/><text class="ax" x="${L - 6}" y="${y + 4}" text-anchor="end">${esc(+v.toPrecision(3))}</text>`; }
+    for (let i = 0; i <= nt; i++) { const v = Math.round(xmin + (xmax - xmin) * i / nt); g += `<text class="ax" x="${X(v)}" y="${H - 8}" text-anchor="middle">${v + 1}</text>`; }
+    for (const mk of marks || []) { const x = X(mk.x); g += `<line class="mark" x1="${x}" x2="${x}" y1="${T}" y2="${H - B}"/>` + (W >= 520 ? `<text class="ax mk" x="${x + 4}" y="${T + 12}">${esc(mk.label)}</text>` : ''); }
+    for (const se of series) { let d = ''; se.y.forEach((v, i) => { if (isFinite(v)) d += (d ? 'L' : 'M') + X(se.x0 + i).toFixed(1) + ' ' + Y(v).toFixed(1); }); g += `<path class="ln ${se.cls}" d="${d}"/>`; }
+    g += `<line class="hair" x1="0" x2="0" y1="${T}" y2="${H - B}" visibility="hidden"/>`;
+    s.innerHTML = g;
+    s.onmousemove = ev => {
+      const r = s.getBoundingClientRect(); const xv = Math.round(xmin + (ev.clientX - r.left - L) / (W - L - R) * (xmax - xmin));
+      if (xv < xmin || xv > xmax) { tip.hidden = true; return; }
+      const rows = series.map(se => { const v = se.y[xv - se.x0]; return isFinite(v) ? `<div><i class="sw ${se.cls}"></i>${esc(se.name)}: <b>${esc(fmt(v, 2))}</b></div>` : ''; }).join('');
+      if (!rows) { tip.hidden = true; return; }
+      tip.innerHTML = `<div class="muted">t = ${xv + 1}</div>` + rows; tip.hidden = false;
+      const hx = X(xv); const hl = s.querySelector('.hair'); hl.setAttribute('x1', hx); hl.setAttribute('x2', hx); hl.setAttribute('visibility', 'visible');
+      tip.style.left = Math.min(hx + 12, W - tip.offsetWidth - 4) + 'px'; tip.style.top = '8px';
+    };
+    s.onmouseleave = () => { tip.hidden = true; const hl = s.querySelector('.hair'); if (hl) hl.setAttribute('visibility', 'hidden'); };
+  };
+  if (host._ro) host._ro.disconnect();
+  host._ro = new ResizeObserver(draw); host._ro.observe(s); draw();
+  if (legendHost) legendHost.innerHTML = series.map(se => `<span><i class="sw ${se.cls}"></i>${esc(se.name)}</span>`).join('');
+}
+
+/* ---------- Worker pool ---------- */
+class Pool {
+  constructor(n) {
+    this.workers = []; this.fallback = false;
+    try {
+      const url = URL.createObjectURL(new Blob([$('core').textContent], { type: 'text/javascript' }));
+      for (let i = 0; i < n; i++) this.workers.push(new Worker(url));
+    } catch (e) { this.fallback = true; }
+  }
+  // jobs: [{kind, job}] ; onDone(i, res) ; onProgress(i, it, mse)
+  run(jobs, onDone, onProgress) {
+    this.cancelled = false;
+    if (this.fallback) return this.runMain(jobs, onDone);
+    return new Promise((resolve, reject) => {
+      let next = 0, done = 0; const results = new Array(jobs.length);
+      if (!jobs.length) return resolve(results);
+      this.reject = reject;
+      const feed = w => {
+        if (next >= jobs.length) return;
+        const i = next++; w.onmessage = e => {
+          const m = e.data;
+          if (m.type === 'progress') { onProgress && onProgress(i, m.it, m.mse); return; }
+          if (m.type === 'error') { this.terminate(); reject(new Error(m.message)); return; }
+          results[i] = m.res; done++; onDone && onDone(i, m.res);
+          if (done === jobs.length) resolve(results); else feed(w);
+        };
+        w.onerror = ev => { this.terminate(); reject(new Error(ev.message || 'Worker error')); };
+        w.postMessage({ id: i, kind: jobs[i].kind, job: jobs[i].job });
+      };
+      this.workers.forEach(feed);
+    });
+  }
+  async runMain(jobs, onDone) {
+    const results = [];
+    for (let i = 0; i < jobs.length; i++) {
+      if (this.cancelled) throw new Error('Cancelled');
+      await new Promise(r => setTimeout(r, 0));
+      const fn = jobs[i].kind === 'afm' ? runAFM : runDeepDenT;
+      results.push(fn(jobs[i].job)); onDone && onDone(i, results[i]);
+    }
+    return results;
+  }
+  terminate() { this.cancelled = true; this.workers.forEach(w => w.terminate()); this.workers = []; if (this.reject) this.reject(new Error('Cancelled')); }
+}
+const defaultWorkers = () => Math.max(1, Math.min(8, (navigator.hardwareConcurrency || 4) - 1));
+
+/* ---------- Export ---------- */
+function toCSV(rows) { return rows.map(r => r.map(v => typeof v === 'number' ? (isFinite(v) ? +v.toPrecision(10) : '') : '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\n'); }
+function exportCSV(name, rows, statusEl) {
+  const text = toCSV(rows);
+  try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); } catch (e) { }
+  if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => { if (statusEl) statusEl.textContent = 'CSV downloaded (if allowed) and copied to clipboard.'; }, () => { if (statusEl) statusEl.textContent = 'CSV download started.'; });
+}
+
+/* ---------- PSO settings block ---------- */
+function readPSO() {
+  return {
+    ps: int('ps', 30), itr: int('itr', 200), vmax: num('vmax', 1),
+    wStart: num('w1', 0.9), wEnd: num('w2', 0.4), c1i: num('c1i', 2), c1f: num('c1f', 1), c2i: num('c2i', 1), c2f: num('c2f', 2),
+    restart: int('restart', 100), patience: int('patience', 30), tol: num('tol', 1e-3)
+  };
+}
+
+/* ---------- Data panel wiring ---------- */
+function wireData(onChange) {
+  let table = null;
+  const apply = () => {
+    const t = parseTable($('dataText').value); table = t;
+    const sel = $('colSel');
+    sel.innerHTML = t.headers.map((h, i) => `<option value="${i}">${esc(h)}</option>`).join('');
+    $('colWrap').hidden = t.headers.length <= 1;
+    update();
+  };
+  const update = () => {
+    const i = +$('colSel').value || 0; const y = table && table.cols[i] ? table.cols[i] : [];
+    $('dataInfo').textContent = y.length ? `${y.length} observations · min ${fmt(Math.min(...y), 2)} · max ${fmt(Math.max(...y), 2)}` : 'No numeric data yet.';
+    onChange(y);
+  };
+  $('dataText').addEventListener('input', apply);
+  $('colSel').addEventListener('change', update);
+  $('fileIn').addEventListener('change', e => { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { $('dataText').value = r.result; apply(); }; r.readAsText(f); });
+  document.querySelectorAll('[data-example]').forEach(b => b.addEventListener('click', () => {
+    const ex = EXAMPLES[b.dataset.example]; $('dataText').value = ex.data.join('\n'); apply();
+    if ($('season')) $('season').value = ex.s;
+    $('dataNote').textContent = 'Example data: ' + ex.name + '.';
+  }));
+  return { reload: apply };
+}
+</script>
+<script>
+{
+  let Y = [], pool = null, R = null, splitEdited = false;
+  const n = () => Y.length;
+  const marks = () => { const N = n(), nt = int('ntest', 1), nv = int('nval', 1); return [{ x: N - nt - nv - 0.5, label: 'validation' }, { x: N - nt - 0.5, label: 'test' }]; };
+  const preview = () => {
+    R = null; $('results').hidden = true; $('kpis').innerHTML = '';
+    if (!n()) { $('chart').innerHTML = '<div class="empty">Load a series to begin.</div>'; $('legend').innerHTML = ''; return; }
+    lineChart($('chart'), [{ name: 'Observed', x0: 0, y: Y, cls: 'act' }], marks(), $('legend'));
+  };
+  wireData(y => { Y = y; if (!splitEdited && n()) { const k = Math.max(1, Math.round(0.1 * n())); $('ntest').value = k; $('nval').value = k; } preview(); gridInfo(); });
+  ['ntest', 'nval'].forEach(id => $(id).addEventListener('input', () => { splitEdited = true; if (!R) preview(); }));
+  const gridSpec = () => ({ P: range(int('p1', 1), int('p2', 5)), H: range(int('h1', 1), int('h2', 3)), M: range(int('m1', 1), int('m2', 2)), Q: range(int('q1', 1), int('q2', 2)), runs: Math.max(1, int('runs', 2)), reps: Math.max(1, int('reps', 10)) });
+  const gridInfo = () => { const g = gridSpec(); const c = g.P.length * g.H.length * g.M.length * g.Q.length; $('gridInfo').textContent = `${c} configurations × ${g.runs} runs = ${c * g.runs} training runs, then ${g.reps} final runs.`; };
+  document.querySelectorAll('#p1,#p2,#h1,#h2,#m1,#m2,#q1,#q2,#runs,#reps').forEach(e => e.addEventListener('input', gridInfo));
+  $('nworkers').value = defaultWorkers(); gridInfo();
+
+  const setStatus = (t, frac) => { $('status').textContent = t; if (frac !== undefined) $('bar').style.width = (100 * frac).toFixed(1) + '%'; };
+  const logLine = t => { $('log').insertAdjacentHTML('afterbegin', '<div>' + esc(t) + '</div>'); };
+
+  $('stopBtn').addEventListener('click', () => { if (pool) pool.terminate(); });
+  $('runBtn').addEventListener('click', async () => {
+    const N = n(), nt = int('ntest', 1), nv = int('nval', 1), nf = Math.max(0, int('nf', 0)); const g = gridSpec();
+    const need = Math.max(...g.P) + Math.max(...g.H) + 10;
+    if (!N) return setStatus('Please load a series first.');
+    if (N - nt - nv < need) return setStatus(`Training block too short: needs at least ${need} observations for the largest p and h.`);
+    const pso = readPSO(), margin = num('margin', 0);
+    let seed = int('seed', NaN); if (!isFinite(seed)) seed = Math.floor(Math.random() * 1e9);
+    const jobs = [], meta = [];
+    for (const p of g.P) for (const h of g.H) for (const m of g.M) for (const q of g.Q) for (let r = 0; r < g.runs; r++) {
+      meta.push({ p, h, m, q, r }); jobs.push({ kind: 'dnm', job: { x: Y.slice(0, N - nt), nTrain: N - nt - nv, lags: range(1, p), h, m, q, pso, margin, seed: seed + jobs.length } });
+    }
+    const total = jobs.length + g.reps; let done = 0; const t0 = performance.now();
+    const tick = label => { done++; const el = (performance.now() - t0) / 1000; const eta = el / done * (total - done); setStatus(`${label} — ${done}/${total} runs · ${el.toFixed(0)} s elapsed · ~${eta.toFixed(0)} s left`, done / total); };
+    $('runBtn').disabled = true; $('stopBtn').disabled = false; $('log').innerHTML = ''; preview();
+    pool = new Pool(Math.max(1, int('nworkers', defaultWorkers())));
+    if (pool.fallback) logLine('Web Workers are unavailable here; running on the main thread (the page may pause).');
+    try {
+      const gridRes = await pool.run(jobs, () => tick('Phase 1 of 2: validation grid search'));
+      const rows = meta.map((mt, i) => ({ ...mt, ...gridRes[i].metrics, nPar: gridRes[i].nParams, iters: gridRes[i].iters, seed: gridRes[i].seed }));
+      const best = rows.reduce((a, b) => b.RMSE < a.RMSE ? b : a);
+      logLine(`Best configuration: p=${best.p}, h=${best.h}, m=${best.m}, q=${best.q} (validation RMSE ${fmt(best.RMSE)})`);
+      const fjobs = []; for (let r = 0; r < g.reps; r++) fjobs.push({ kind: 'dnm', job: { x: Y, nTrain: N - nt, lags: range(1, best.p), h: best.h, m: best.m, q: best.q, pso, margin, seed: seed + 100000 + r, nf, wantSeries: true } });
+      const fin = await pool.run(fjobs, () => tick('Phase 2 of 2: final repetitions'));
+      R = { rows, best, fin, N, nt, nv, nf };
+      render(); setStatus(`Finished in ${((performance.now() - t0) / 1000).toFixed(1)} s.`, 1);
+    } catch (e) { setStatus(e.message === 'Cancelled' ? 'Cancelled.' : 'Error: ' + e.message); }
+    finally { if (pool) pool.terminate(); pool = null; $('runBtn').disabled = false; $('stopBtn').disabled = true; }
+  });
+
+  const pickRun = () => {
+    const rm = R.fin.map(f => f.metrics.RMSE);
+    if ($('shown').value === 'best') return rm.indexOf(Math.min(...rm));
+    const med = median(rm); let bi = 0; rm.forEach((v, i) => { if (Math.abs(v - med) < Math.abs(rm[bi] - med)) bi = i; }); return bi;
+  };
+  $('shown').addEventListener('change', () => { if (R) render(); });
+
+  function render() {
+    const { best, fin, N, nt, nf } = R; const k = pickRun(), run = fin[k];
+    const keys = ['RMSE', 'MAPE', 'SMAPE', 'MASE', 'REIMAE', 'DA'];
+    const st = {}; keys.forEach(key => st[key] = summaryStats(fin.map(f => f.metrics[key])));
+    $('kpis').innerHTML = [
+      [`p=${best.p} · h=${best.h} · m=${best.m} · q=${best.q}`, 'selected architecture'],
+      [fmt(st.RMSE.mean, 3), 'mean test RMSE'], [fmt(st.MAPE.mean, 2) + '%', 'mean test MAPE'], [fmt(st.DA.mean, 1) + '%', 'mean direction accuracy'], [String(run.nParams), 'parameters']
+    ].map(([v, l]) => `<div class="kpi"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('');
+    const ser = [{ name: 'Observed', x0: 0, y: Y, cls: 'act' }, { name: 'Fitted (training)', x0: run.k0, y: run.fit, cls: 'fit' }, { name: 'Test prediction', x0: N - nt, y: run.test, cls: 'tst' }];
+    if (nf) ser.push({ name: 'Forecast', x0: N, y: run.forecast, cls: 'fc' });
+    lineChart($('chart'), ser, [...marks(), ...(nf ? [{ x: N - 0.5, label: 'forecast' }] : [])], $('legend'));
+    $('repN').textContent = fin.length;
+    $('statTab').innerHTML = '<thead><tr><th>Metric</th><th>Mean</th><th>Median</th><th>Std. dev.</th><th>IQR</th><th>Min</th><th>Max</th></tr></thead><tbody>' +
+      keys.map(key => `<tr><td>${key}</td>${['mean', 'median', 'std', 'iqr', 'min', 'max'].map(s => `<td>${fmt(st[key][s])}</td>`).join('')}</tr>`).join('') + '</tbody>';
+    $('fcTab').innerHTML = nf ? '<thead><tr><th>Step</th><th>t</th><th>Forecast</th></tr></thead><tbody>' + run.forecast.map((v, i) => `<tr><td>${i + 1}</td><td>${N + i + 1}</td><td>${fmt(v)}</td></tr>`).join('') + '</tbody>' : '<tbody><tr><td>Forecast horizon is 0.</td></tr></tbody>';
+    const agg = {}; R.rows.forEach(r => { const key = [r.p, r.h, r.m, r.q].join(','); (agg[key] = agg[key] || { ...r, list: [] }).list.push(r.RMSE); });
+    const ag = Object.values(agg).map(a => ({ ...a, min: Math.min(...a.list), mean: mean(a.list) })).sort((a, b) => a.min - b.min);
+    $('gridTab').innerHTML = '<thead><tr><th>Rank</th><th>p</th><th>h</th><th>m</th><th>q</th><th>Parameters</th><th>Min val. RMSE</th><th>Mean val. RMSE</th></tr></thead><tbody>' +
+      ag.slice(0, 20).map((a, i) => `<tr${i === 0 ? ' style="font-weight:600"' : ''}><td>${i + 1}</td><td>${a.p}</td><td>${a.h}</td><td>${a.m}</td><td>${a.q}</td><td>${a.nPar}</td><td>${fmt(a.min)}</td><td>${fmt(a.mean)}</td></tr>`).join('') + '</tbody>';
+    $('results').hidden = false;
+  }
+  $('dlPred').addEventListener('click', () => { if (!R) return; const run = R.fin[pickRun()]; const rows = [['t', 'observed', 'fitted', 'test_prediction', 'forecast']];
+    for (let t = 0; t < R.N + R.nf; t++) rows.push([t + 1, t < R.N ? Y[t] : '', t >= run.k0 && t < R.N - R.nt ? run.fit[t - run.k0] : '', t >= R.N - R.nt && t < R.N ? run.test[t - R.N + R.nt] : '', t >= R.N ? run.forecast[t - R.N] : '']);
+    exportCSV('deepdent_predictions.csv', rows, $('dlStatus')); });
+  $('dlRuns').addEventListener('click', () => { if (!R) return; exportCSV('deepdent_repetitions.csv', [['run', 'seed', 'RMSE', 'MAPE', 'SMAPE', 'MASE', 'REIMAE', 'DA', 'iterations']].concat(R.fin.map((f, i) => [i + 1, f.seed, f.metrics.RMSE, f.metrics.MAPE, f.metrics.SMAPE, f.metrics.MASE, f.metrics.REIMAE, f.metrics.DA, f.iters])), $('dlStatus')); });
+  $('dlGrid').addEventListener('click', () => { if (!R) return; exportCSV('deepdent_grid.csv', [['p', 'h', 'm', 'q', 'run', 'seed', 'val_RMSE', 'val_MAPE', 'val_SMAPE', 'parameters', 'iterations']].concat(R.rows.map(r => [r.p, r.h, r.m, r.q, r.r + 1, r.seed, r.RMSE, r.MAPE, r.SMAPE, r.nPar, r.iters])), $('dlStatus')); });
+}
+</script>
+</body>
+</html>
