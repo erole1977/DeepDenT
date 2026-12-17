@@ -1,0 +1,1010 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fuzzy Time Series Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700&family=Red+Hat+Text:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* Same family as the ANN Forecasting Lab: title band, step panels, deep teal band, amber accent for the winning result. */
+:root{color-scheme:light dark;--bg:light-dark(#eef3f3,#061a1e);--panel:light-dark(#ffffff,#0c2a30);--ink:light-dark(#0b3c49,#e4f1f1);--mut:light-dark(#4f6b70,#9dbcbf);--line:light-dark(#d3e1e2,#1e4249);--band:#0b3c49;--acc:#c2410c;--acc2:light-dark(#fdeee5,#3b1a0c);--soft:light-dark(#f4f8f8,#0a2328);--val:light-dark(#fff2d6,#3b2e0c);--tst:light-dark(#fde5da,#3c1a10)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Red Hat Display",system-ui,sans-serif;line-height:1.1;text-wrap:balance;margin:0}
+h2{font-size:24px;margin-bottom:6px}h3{font-size:18px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(4vw,14px)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:clamp(16px,2.4vw,28px);margin:18px 0}
+.mut{color:var(--mut)}.small{font-size:14px}
+.fig{position:relative;min-height:300px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.scroll{overflow-x:auto}
+button,select,input,textarea{font:inherit;color:inherit}
+button{min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:var(--soft);cursor:pointer;font-weight:500}
+button:hover{border-color:var(--mut)}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
+button:disabled{opacity:.45;cursor:not-allowed}
+select,input[type=number],input[type=text],input[type=date],textarea{min-height:44px;font-size:16px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--soft)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:7px 9px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{font-weight:700;font-size:13px;color:var(--mut)}
+label.f{display:block;font-size:14px;color:var(--mut);margin-bottom:4px}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px 14px;align-items:end}
+.grid3 select,.grid3 input{width:100%}
+.src{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 14px}
+.src button[aria-pressed=true]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.hide{display:none!important}
+.top{background:var(--band);color:#fff;padding:clamp(28px,4vw,54px) 0 clamp(22px,3vw,38px)}
+.top h1{font-size:clamp(30px,4.6vw,50px);font-weight:700;max-width:24ch}
+.top p{color:#c4dcdc;max-width:72ch;margin:12px 0 0}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.chips span{border:1px solid #2f6470;border-radius:99px;padding:3px 12px;font-size:14px;color:#dceeee}
+.split{display:flex;flex-wrap:wrap;gap:16px;margin-top:12px;font-size:14px}
+.split i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+#paste{width:100%;min-height:80px;margin-top:10px}
+.err{color:#b3412a}
+.mods{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.mod{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:12px;cursor:pointer;background:var(--soft)}
+.mod input{width:20px;height:20px;margin-top:3px;accent-color:var(--acc);flex:none}
+.mod b{display:block}.mod span{font-size:14px;color:var(--mut)}
+.mod.off{opacity:.5}
+.sw{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
+.glob{display:flex;flex-wrap:wrap;gap:14px;margin:18px 0 8px;align-items:end}
+.glob input{width:120px}
+#ptab input{width:72px;min-height:36px;padding:4px 6px;text-align:right;font-size:15px}
+#ptab td{padding:4px 5px}
+.presets{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.runbar{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.prog{flex:1 1 260px;height:12px;background:var(--soft);border:1px solid var(--line);border-radius:99px;overflow:hidden}
+.prog div{height:100%;width:0;background:var(--acc);transition:width .3s}
+.res{display:none}
+.legend{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:14px;margin:8px 0}
+.legend label{display:flex;gap:6px;align-items:center;cursor:pointer}
+.legend i{display:inline-block;width:18px;height:3px;border-radius:2px}
+td.best{color:var(--acc);font-weight:700}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.exp{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.det{border-top:1px solid var(--line);padding:10px 0}
+.det summary{cursor:pointer;font-weight:700;min-height:32px}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}
+@media(max-width:760px){.cols{grid-template-columns:minmax(0,1fr)}}
+#copyBox{width:100%;min-height:120px;display:none;margin-top:8px;font:13px/1.4 ui-monospace,monospace}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <h1>Fuzzy time series forecasting lab</h1>
+  <p>Compare four fuzzy time series forecasting methods from our studies on your own series. Every method is trained by particle swarm optimization, its hyperparameters are chosen on a validation set, and its accuracy is measured over repeated runs on a hold-out test set with RMSE, MAPE, SMAPE, MASE and directional accuracy. Everything runs in your browser.</p>
+  <div class="chips"><span>Pythagorean FTS · hybrid ANN</span><span>Picture FTS · Pi-Sigma</span><span>Multivariate picture FTS</span><span>Multivariate intuitionistic FTS</span></div>
+</div></header>
+
+<main class="wrap">
+<section class="panel" id="data">
+  <h2>1 · Data</h2>
+  <p class="mut small">Download prices from Yahoo Finance, reproduce a series from the Pythagorean FTS article, or load your own file. Multivariate methods also need a second series (covariate).</p>
+  <div class="src" role="group" aria-label="Data source">
+    <button data-src="yahoo" aria-pressed="true">Yahoo Finance</button>
+    <button data-src="paper" aria-pressed="false">Article series</button>
+    <button data-src="file" aria-pressed="false">File or paste</button>
+  </div>
+  <div id="src-yahoo" class="grid3">
+    <div><label class="f" for="yf-pre">Target symbol</label><select id="yf-pre">
+      <option value="^GSPC">S&amp;P 500 (^GSPC)</option><option value="^DJI">Dow Jones 30 (^DJI)</option><option value="^IXIC">Nasdaq Composite (^IXIC)</option>
+      <option value="^FTSE">FTSE 100 (^FTSE)</option><option value="^N225">Nikkei 225 (^N225)</option><option value="XU100.IS">BIST 100 (XU100.IS)</option>
+      <option value="BTC-USD">Bitcoin (BTC-USD)</option><option value="GC=F">Gold futures (GC=F)</option><option value="CL=F">Crude oil futures (CL=F)</option>
+      <option value="EURUSD=X">EUR/USD (EURUSD=X)</option><option value="USDTRY=X">USD/TRY (USDTRY=X)</option><option value="AAPL">Apple (AAPL)</option>
+    </select></div>
+    <div><label class="f" for="yf-sym">…or type a Yahoo symbol</label><input type="text" id="yf-sym" placeholder="e.g. THYAO.IS, NVDA"></div>
+    <div><label class="f" for="yf-cov">Covariate symbol (multivariate methods)</label><input type="text" id="yf-cov" value="^DJI" placeholder="leave empty for none"></div>
+    <div><label class="f" for="yf-start">Start date</label><input type="date" id="yf-start"></div>
+    <div><label class="f" for="yf-end">End date</label><input type="date" id="yf-end"></div>
+    <div><label class="f" for="yf-int">Frequency</label><select id="yf-int"><option value="1d">Daily</option><option value="1wk">Weekly</option><option value="1mo">Monthly</option></select></div>
+    <div><label class="f" for="yf-fld">Price</label><select id="yf-fld"><option value="close">Close</option><option value="adjclose">Adjusted close</option><option value="open">Open</option></select></div>
+    <div><button class="pri" id="yf-go">Download series</button></div>
+  </div>
+  <div id="src-paper" class="grid3 hide">
+    <div><label class="f" for="pp-idx">Index (opening prices, from Jan 3, 2023)</label><select id="pp-idx"><option value="^GSPC">S&amp;P 500</option><option value="^DJI">Dow Jones 30</option></select></div>
+    <div><label class="f" for="pp-ser">Series (end date, observations)</label><select id="pp-ser">
+      <option value="2023-08-09">Series 1 · to Aug 9, 2023 · 151 obs.</option><option value="2023-09-07">Series 2 · to Sep 7, 2023 · 171 obs.</option>
+      <option value="2023-10-05">Series 3 · to Oct 5, 2023 · 191 obs.</option><option value="2023-11-02">Series 4 · to Nov 2, 2023 · 211 obs.</option>
+      <option value="2023-12-01">Series 5 · to Dec 1, 2023 · 231 obs.</option></select></div>
+    <div><button class="pri" id="pp-go">Load article series</button></div>
+    <p class="small mut" style="grid-column:1/-1;margin:0">Table 1 of Gündoğdu, Eğrioğlu &amp; Baş (2026): rolling windows of daily opening prices, validation and test sets of 20 observations. The other index is loaded as the covariate.</p>
+  </div>
+  <div id="src-file" class="hide">
+    <div class="grid3">
+      <div><label class="f" for="file">CSV, TXT or XLSX file</label><input type="file" id="file" accept=".csv,.txt,.xlsx,.xls"></div>
+      <div><label class="f" for="colT">Target column</label><select id="colT" disabled><option>—</option></select></div>
+      <div><label class="f" for="colC">Covariate column</label><select id="colC" disabled><option value="">none</option></select></div>
+    </div>
+    <textarea id="paste" placeholder="…or paste numbers (one per line, or two columns: target and covariate) and press “Use pasted values”."></textarea>
+    <button id="pasteUse" style="margin-top:8px">Use pasted values</button>
+  </div>
+  <p class="small" id="dataMsg" role="status"></p>
+  <div class="grid3" style="margin-top:6px">
+    <div><label class="f" for="tr">Series to model</label><select id="tr">
+      <option value="level">Level (original values)</option>
+      <option value="logret">Returns: log return, %</option>
+      <option value="simret">Returns: simple return, %</option>
+      <option value="absret">Volatility: absolute log return, %</option>
+      <option value="sqret">Volatility: squared log return, %²</option>
+      <option value="rollsd">Volatility: rolling std. dev. of log returns, %</option>
+    </select></div>
+    <div id="winBox" class="hide"><label class="f" for="win">Rolling window</label><input type="number" id="win" value="20" min="2"></div>
+    <div><label class="f" for="nval">Validation set size</label><input type="number" id="nval" value="20" min="2"></div>
+    <div><label class="f" for="ntest">Test set size</label><input type="number" id="ntest" value="20" min="2"></div>
+  </div>
+  <p class="small mut" id="trNote"></p>
+  <div class="fig" id="seriesFig" style="margin-top:14px"><svg id="seriesSvg"></svg></div>
+  <div class="split" id="splitInfo"></div>
+  <div class="exp"><button id="dlData" disabled>Download the data (CSV)</button></div>
+</section>
+
+<section class="panel" id="models">
+  <h2>2 · Methods and settings</h2>
+  <div class="mods" id="modList"></div>
+  <div class="glob">
+    <div><label class="f" for="seed">Random seed</label><input type="number" id="seed" value="2026"></div>
+    <div><label class="f" for="nw">Parallel workers</label><input type="number" id="nw" min="1" max="32"></div>
+  </div>
+  <div class="presets"><span class="mut small">Presets:</span><button id="pQuick">Quick (minutes)</button><button id="pOrig">Original study settings</button></div>
+  <details style="margin-top:14px" open>
+    <summary style="cursor:pointer;font-weight:700">Hyperparameter search and PSO settings per method</summary>
+    <p class="mut small">Every combination of clusters (c), lags (p) and network size (hidden units of the hybrid ANN, or the Pi-Sigma degree) between the minimum and maximum is trained “search runs” times on the validation set. The combination with the lowest mean validation RMSE is re-trained “final runs” times and evaluated on the test set. The Pythagorean method picks its lags itself from significant partial autocorrelations.</p>
+    <div class="scroll"><table id="ptab"></table></div>
+    <p class="small" id="cost"></p>
+  </details>
+</section>
+
+<section class="panel" id="run">
+  <h2>3 · Run</h2>
+  <div class="runbar"><button class="pri" id="go">Run experiment</button><button id="stop" disabled>Stop</button><div class="prog"><div id="bar"></div></div></div>
+  <p class="small" id="status" role="status">Ready.</p>
+</section>
+
+<section class="panel res" id="results">
+  <h2 id="resTitle">4 · Results</h2>
+  <p class="mut small" id="resNote"></p>
+  <h3 style="margin-top:14px">Test-set accuracy over final runs</h3>
+  <div class="tabs" id="mtabs" role="tablist"></div>
+  <p class="small mut" id="mdesc"></p>
+  <div class="scroll"><table id="tStat"></table></div>
+  <h3 style="margin-top:22px">Test-set forecasts of the best run of each method</h3>
+  <div class="legend" id="legend"></div>
+  <div class="fig" style="min-height:340px"><svg id="fcSvg"></svg></div>
+  <h3 style="margin-top:22px" id="stripTitle">Spread of test RMSE across final runs</h3>
+  <div class="fig" style="min-height:260px"><svg id="stripSvg"></svg></div>
+  <div class="exp"><button id="dl">Download results (CSV)</button><button id="dlF">Download forecasts (CSV)</button><button id="dlData2">Download the data (CSV)</button><button id="cp">Copy results as CSV</button></div>
+  <textarea id="copyBox" readonly></textarea>
+  <h3 style="margin-top:22px">Details per method</h3>
+  <div id="details"></div>
+</section>
+
+<section class="panel" id="method">
+  <h2>How the methods and the experiment work</h2>
+  <div class="cols small">
+    <div>
+      <p><b>PFTS-HANN</b> (Gündoğdu, Eğrioğlu &amp; Baş, 2026, <i>Scientific Reports</i>). Lags are the significant partial autocorrelations (±2/√n) of the training series among the first 10. Pythagorean fuzzy c-means (degree 2) gives membership and non-membership values; their lagged values are standardised and reduced by principal component analysis to the components explaining 95% of the variance. Lagged observations and components feed a modified Pi-Sigma network whose output is combined with simple exponential smoothing: x̂ = ξ·x̂¹ + (1 − ξ)·x̂², with λ and ξ in [0, 1] learned with the weights. PSO: positions start in U(−vmax, vmax), inertia 0.4→0.9, c1 2→1, c2 1→2, swarm restarted every “restart” iterations.</p>
+      <p><b>PFTS-PS</b> (picture fuzzy time series, Eğrioğlu, Baş, Yolcu &amp; Chen, 2020). Picture fuzzy c-means (α = 0.9) gives positive, neutral and refusal-based memberships of each observation; these and p lagged values feed a Pi-Sigma network of degree h. <b>MPFTS-PS</b> (Baş, Eğrioğlu &amp; Tunç, 2023, <i>Computational Economics</i>) clusters the target and the covariate together (α = 0.85) and adds p lags of both. <b>MIFTS-PS</b> does the same with intuitionistic fuzzy c-means (membership and non-membership, α = 0.85). PSO as in the code: positions in U(0, 1), w = 0.9, c1 = c2 = 2.</p>
+      <p><b>Split and evaluation.</b> The last <i>test</i> observations are the test set; of the rest, the last <i>validation</i> observations choose the hyperparameters. Series are min–max scaled with the training part only. All forecasts are one step ahead; “next value” is the forecast for the first unseen observation, from the best final run.</p>
+    </div>
+    <div>
+      <p><b>Changes from the MATLAB code.</b> (1) In <code>multifpisgmdegexpfts.m</code>, <code>beta*y1+(1-beta)*y2</code> adds a row vector to a column vector, which MATLAB expands into a matrix, so only the first network output entered the forecasts; the two parts are now combined element by element. (2) <code>simprogmdpisgmexpitsfts.m</code> took the best cluster number and hidden units as <code>c(ib)</code> and <code>drc(ib)</code>, with ib a row number of the results table (which also had an extra first row); the best combination is now read from that row, by mean validation RMSE. (3) The picture and intuitionistic methods used the memberships of the observation being forecast as inputs; they now use the memberships of the previous observation, so no information from the forecast period is used. (4) For test-period memberships, principal components and scaling, the training values (centres, means, standard deviations, min/max) are used throughout. (5) MAPE divided by the forecast in three functions; it now divides by the actual value. (6) The PSO early-stopping counter now counts consecutive iterations without improvement. (7) In the multivariate methods the target and covariate are min–max scaled before clustering, so that the larger-valued series does not dominate the distances.</p>
+      <p><b>Accuracy measures.</b> RMSE; MAPE (zero actual values skipped); SMAPE = mean 2|y−ŷ|/(|y|+|ŷ|); <b>MASE</b> = test MAE divided by the in-sample MAE of the naive random-walk forecast on the training part (below 1 beats the naive forecast); DA = share of test points whose direction is forecast correctly. For returns, prefer RMSE, MASE and DA.</p>
+      <p class="mut">Seeds are deterministic: the same data, settings and seed give the same results.</p>
+    </div>
+  </div>
+</section>
+<footer class="wrap mut small" style="padding:10px max(4vw,14px) 40px">Prof. Dr. Erol Eğrioğlu · Giresun University · Department of Data Science and Analytics</footer>
+</main>
+
+<script id="engine-src" type="text/plain">
+'use strict';
+/* ===== Computation engine: fuzzy time series forecasters (runs in Web Workers) =====
+   PFTS-HANN : Pythagorean fuzzy time series + hybrid modified Pi-Sigma / exponential smoothing ANN
+   PFTS-PS   : picture fuzzy time series + Pi-Sigma ANN (univariate)
+   MPFTS-PS  : multivariate picture fuzzy time series + Pi-Sigma ANN (target + one covariate)
+   MIFTS-PS  : multivariate intuitionistic fuzzy time series + Pi-Sigma ANN (target + one covariate)
+   Ported from the authors' MATLAB code; see "Changes from the MATLAB code" in the page. */
+function rng(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const EPS = 1e-10;
+const sig = z => 1 / (1 + Math.exp(-z));
+const pw = (b, e) => b <= 0 ? 0 : Math.pow(b, e); // real part of b^e as in MATLAB real(), negative bases -> 0
+function dist(a, b) { let s = 0; for (let k = 0; k < a.length; k++) { const d = a[k] - b[k]; s += d * d; } return Math.max(Math.sqrt(s), EPS); }
+const zeros = (n, c) => Array.from({length: n}, () => new Float64Array(c));
+function frob(A, B) { let s = 0; for (let i = 0; i < A.length; i++) for (let j = 0; j < A[i].length; j++) { const d = A[i][j] - B[i][j]; s += d * d; } return Math.sqrt(s); }
+const copyM = A => A.map(r => Float64Array.from(r));
+
+/* --- classical FCM membership for given centres (uyelikfcm.m) --- */
+function fcmU(X, V, b) {
+  const n = X.length, c = V.length, U = zeros(n, c), e = 2 / (b - 1);
+  for (let i = 0; i < n; i++) {
+    const D = V.map(v => dist(X[i], v));
+    for (let j = 0; j < c; j++) { let t = 0; for (let k = 0; k < c; k++) t += Math.pow(D[j] / D[k], e); U[i][j] = 1 / t; }
+  }
+  return U;
+}
+function centres(X, W, b) { // W n x c weights, centres = sum w^b x / sum w^b
+  const n = X.length, c = W[0].length, m = X[0].length, V = [];
+  for (let j = 0; j < c; j++) {
+    const v = new Float64Array(m); let den = 0;
+    for (let i = 0; i < n; i++) { const w = Math.pow(Math.max(W[i][j], 0), b); den += w; for (let k = 0; k < m; k++) v[k] += w * X[i][k]; }
+    for (let k = 0; k < m; k++) v[k] /= (den || EPS);
+    V.push(v);
+  }
+  return V;
+}
+function randU(n, c, R) { const U = zeros(n, c); for (let i = 0; i < n; i++) { let s = 0; for (let j = 0; j < c; j++) { U[i][j] = R(); s += U[i][j]; } for (let j = 0; j < c; j++) U[i][j] /= s; } return U; }
+
+/* --- Pythagorean fuzzy c-means (fuzzycmeanspisagoriann.m, np = 2, alpha = 0.8, b = 2) --- */
+function pythUpdate(Uy, NM, np, al) {
+  const n = Uy.length, c = Uy[0].length, HT = zeros(n, c);
+  for (let i = 0; i < n; i++) for (let j = 0; j < c; j++) {
+    const u = Math.pow(Uy[i][j], np), v = Math.pow(NM[i][j], np);
+    HT[i][j] = pw(pw(pw(u + v, al) - pw(u, al), 1 / al), 1 / np);
+    NM[i][j] = pw(1 - (u + Math.pow(HT[i][j], np)), 1 / np);
+  }
+  return HT;
+}
+function pythNormalise(Uy, NM, HT) {
+  for (let i = 0; i < Uy.length; i++) for (let j = 0; j < Uy[0].length; j++) {
+    const t = Uy[i][j] + HT[i][j] + NM[i][j] || EPS; Uy[i][j] /= t; NM[i][j] /= t; HT[i][j] /= t;
+  }
+}
+function pythFCM(X, c, R, np = 2, al = 0.8, maxitr = 100, b = 2) {
+  const n = X.length, U = randU(n, c, R), NM = zeros(n, c);
+  for (let i = 0; i < n; i++) for (let j = 0; j < c; j++) NM[i][j] = R() * (1 - Math.pow(U[i][j], np));
+  let Uy = zeros(n, c);
+  for (let i = 0; i < n; i++) {
+    let s = 0;
+    for (let j = 0; j < c; j++) {
+      const ht = pw(1 - (Math.pow(U[i][j], np) + Math.pow(NM[i][j], np)), 1 / np);
+      Uy[i][j] = Math.pow(Math.pow(U[i][j], np) + Math.pow(ht, np), 1 / np); s += Uy[i][j];
+    }
+    for (let j = 0; j < c; j++) Uy[i][j] /= s;
+  }
+  let V, HT = zeros(n, c);
+  for (let it = 0; it < maxitr; it++) {
+    V = centres(X, Uy, b);
+    const old = Uy; Uy = fcmU(X, V, b);
+    HT = pythUpdate(Uy, NM, np, al);
+    if (frob(Uy, old) < 0.05) break;
+  }
+  pythNormalise(Uy, NM, HT);
+  return {U: Uy, NM, HT, V};
+}
+function pythMember(X, V, R, np = 2, al = 0.8, b = 2) { // fuzzycmeanspisagoriannuyelik.m
+  const Uy = fcmU(X, V, b), n = X.length, c = V.length, NM = zeros(n, c);
+  for (let i = 0; i < n; i++) for (let j = 0; j < c; j++) NM[i][j] = R() * (1 - Math.pow(Uy[i][j], np));
+  const HT = pythUpdate(Uy, NM, np, al);
+  pythNormalise(Uy, NM, HT);
+  return {U: Uy, NM, HT};
+}
+
+/* --- picture fuzzy c-means (picfuzzycmeans.m / uyelikfcmpicture.m) --- */
+function picSweep(X, V, HT, b, al) {
+  const n = X.length, c = V.length, U = zeros(n, c), Eta = zeros(n, c), e = 2 / (b - 1);
+  for (let i = 0; i < n; i++) {
+    const D = V.map(v => dist(X[i], v));
+    let sh = 0, se = 0; for (let k = 0; k < c; k++) { sh += HT[i][k]; se += Math.exp(-HT[i][k]); }
+    for (let j = 0; j < c; j++) {
+      let t = 0; for (let k = 0; k < c; k++) t += (2 - HT[i][j]) * Math.pow(D[j] / D[k], e);
+      U[i][j] = 1 / t;
+      Eta[i][j] = Math.exp(-HT[i][j]) * (1 - sh / c) / se;
+    }
+  }
+  const H2 = zeros(n, c);
+  for (let i = 0; i < n; i++) for (let j = 0; j < c; j++) { const s = U[i][j] + Eta[i][j]; H2[i][j] = 1 - s - pw(1 - pw(s, al), 1 / al); }
+  return {U, Eta, HT: H2};
+}
+function picFCM(X, c, R, al, maxitr = 50, b = 2) {
+  const n = X.length;
+  let U = zeros(n, c), Eta = zeros(n, c), HT = zeros(n, c);
+  for (const M of [U, Eta, HT]) for (let i = 0; i < n; i++) for (let j = 0; j < c; j++) M[i][j] = 0.33 * R();
+  let V;
+  for (let it = 0; it < maxitr; it++) {
+    const W = U.map((r, i) => r.map((u, j) => u * (2 - HT[i][j])));
+    V = centres(X, W, b);
+    const s = picSweep(X, V, HT, b, al);
+    const d = frob(s.U, U) + frob(s.Eta, Eta) + frob(s.HT, HT);
+    U = s.U; Eta = s.Eta; HT = s.HT;
+    if (d < 1e-6) break;
+  }
+  return {U, Eta, HT, ND: U.map((r, i) => r.map((u, j) => 1 - u - Eta[i][j] - HT[i][j])), V};
+}
+function picMember(X, V, R, al, b = 2) {
+  const n = X.length, c = V.length;
+  let HT = zeros(n, c); for (let i = 0; i < n; i++) for (let j = 0; j < c; j++) HT[i][j] = 0.33 * R();
+  let s; for (let k = 0; k < 3; k++) { s = picSweep(X, V, HT, b, al); HT = s.HT; }
+  return {U: s.U, Eta: s.Eta, HT, ND: s.U.map((r, i) => r.map((u, j) => 1 - u - s.Eta[i][j] - HT[i][j]))};
+}
+
+/* --- intuitionistic fuzzy c-means (fuzzycmeansint.m / uyelikfcmint.m) --- */
+function intAdjust(U, al) {
+  const n = U.length, c = U[0].length, Uy = zeros(n, c), HT = zeros(n, c);
+  for (let i = 0; i < n; i++) for (let j = 0; j < c; j++) {
+    const u = U[i][j], h = 1 - u - pw(1 - pw(u, al), 1 / al);
+    if (u + 2 * h > 1) { HT[i][j] = 0; Uy[i][j] = u; } else { HT[i][j] = h; Uy[i][j] = u + h; }
+  }
+  return {Uy, HT};
+}
+function intFCM(X, c, R, al, maxitr = 100, b = 2) {
+  let {Uy, HT} = intAdjust(randU(X.length, c, R), al), V;
+  for (let it = 0; it < maxitr; it++) {
+    V = centres(X, Uy, b);
+    const old = Uy; ({Uy, HT} = intAdjust(fcmU(X, V, b), al));
+    if (frob(Uy, old) < 1e-6) break;
+  }
+  return {U: Uy, NM: Uy.map((r, i) => r.map((u, j) => 1 - u - HT[i][j])), V};
+}
+function intMember(X, V, al, b = 2) {
+  const {Uy, HT} = intAdjust(fcmU(X, V, b), al);
+  return {U: Uy, NM: Uy.map((r, i) => r.map((u, j) => 1 - u - HT[i][j]))};
+}
+
+/* --- partial autocorrelations and lag selection (autolagdetermin.m) --- */
+function pacf(x, K) {
+  const n = x.length, m = x.reduce((a, b) => a + b, 0) / n, d = x.map(v => v - m);
+  const c0 = d.reduce((a, v) => a + v * v, 0) / n || EPS, r = [1];
+  for (let k = 1; k <= K; k++) { let s = 0; for (let t = k; t < n; t++) s += d[t] * d[t - k]; r.push(s / n / c0); }
+  const out = [], phi = [];
+  for (let k = 1; k <= K; k++) {
+    let num = r[k], den = 1;
+    for (let j = 1; j < k; j++) { num -= phi[k - 1][j] * r[k - j]; den -= phi[k - 1][j] * r[j]; }
+    const pkk = num / (den || EPS), row = [];
+    row[k] = pkk; for (let j = 1; j < k; j++) row[j] = phi[k - 1][j] - pkk * phi[k - 1][k - j];
+    phi[k] = row; out.push(pkk);
+  }
+  return out;
+}
+function lagSelect(x, K = 10) {
+  const K2 = Math.min(K, Math.max(1, Math.floor(x.length / 4))), p = pacf(x, K2), bd = 2 / Math.sqrt(x.length), L = [];
+  p.forEach((v, i) => { if (v <= -bd || v > bd) L.push(i + 1); });
+  return L.length ? L : [1];
+}
+
+/* --- principal components of standardised columns (MATLAB pca(zscore(.))) --- */
+function jacobiEig(A) {
+  const n = A.length, a = A.map(r => r.slice()), v = Array.from({length: n}, (_, i) => Array.from({length: n}, (_, j) => +(i === j)));
+  for (let sweep = 0; sweep < 100; sweep++) {
+    let off = 0; for (let p = 0; p < n; p++) for (let q = p + 1; q < n; q++) off += a[p][q] * a[p][q];
+    if (off < 1e-22) break;
+    for (let p = 0; p < n; p++) for (let q = p + 1; q < n; q++) {
+      if (Math.abs(a[p][q]) < 1e-30) continue;
+      const th = (a[q][q] - a[p][p]) / (2 * a[p][q]), t = Math.sign(th || 1) / (Math.abs(th) + Math.sqrt(th * th + 1)), cs = 1 / Math.sqrt(t * t + 1), sn = t * cs;
+      for (let k = 0; k < n; k++) { const x = a[k][p], y = a[k][q]; a[k][p] = cs * x - sn * y; a[k][q] = sn * x + cs * y; }
+      for (let k = 0; k < n; k++) { const x = a[p][k], y = a[q][k]; a[p][k] = cs * x - sn * y; a[q][k] = sn * x + cs * y; }
+      for (let k = 0; k < n; k++) { const x = v[k][p], y = v[k][q]; v[k][p] = cs * x - sn * y; v[k][q] = sn * x + cs * y; }
+    }
+  }
+  const idx = a.map((r, i) => i).sort((i, j) => a[j][j] - a[i][i]);
+  return {val: idx.map(i => Math.max(a[i][i], 0)), vec: idx.map(i => v.map(r => r[i]))};
+}
+function pcaFit(F, thr = 95) { // F rows of training features
+  const n = F.length, p = F[0].length, mu = new Float64Array(p), sd = new Float64Array(p);
+  for (const r of F) for (let j = 0; j < p; j++) mu[j] += r[j] / n;
+  for (const r of F) for (let j = 0; j < p; j++) sd[j] += (r[j] - mu[j]) ** 2 / Math.max(1, n - 1);
+  const keep = []; for (let j = 0; j < p; j++) { sd[j] = Math.sqrt(sd[j]); if (sd[j] > 1e-12) keep.push(j); }
+  if (!keep.length) return {k: 0, apply: () => []};
+  const q = keep.length, C = Array.from({length: q}, () => new Array(q).fill(0));
+  for (const r of F) { const z = keep.map(j => (r[j] - mu[j]) / sd[j]); for (let a = 0; a < q; a++) for (let b = a; b < q; b++) C[a][b] += z[a] * z[b] / Math.max(1, n - 1); }
+  for (let a = 0; a < q; a++) for (let b = 0; b < a; b++) C[a][b] = C[b][a];
+  const E = jacobiEig(C), tot = E.val.reduce((s, v) => s + v, 0) || 1;
+  let k = 0, cum = 0; while (k < q) { cum += 100 * E.val[k] / tot; k++; if (cum > thr) break; }
+  const W = E.vec.slice(0, k);
+  return {k, explained: cum, apply: r => { const z = keep.map(j => (r[j] - mu[j]) / sd[j]); return W.map(w => w.reduce((s, wi, i) => s + wi * z[i], 0)); }};
+}
+
+/* ===== Method definitions =====
+   prepare(task, xs, ys, ntr, R) -> {s, D, predict(theta) -> Float64Array of forecasts for t = s .. n0 (last = next value), info, pso tweaks} */
+function lagRow(v, t, L) { return L.map(l => v[t - l]); }
+function piSigma(th, inp, m, D0) { // XYpisgm.m: y = sig(prod_j (sum_i in_i w_ij + b_j)), weights stored row-wise (input i, unit j)
+  let pr = 1;
+  for (let j = 0; j < m; j++) { let a = th[D0 * m + j]; for (let i = 0; i < D0; i++) a += inp[i] * th[i * m + j]; pr *= a; }
+  return sig(pr);
+}
+const METHODS = {
+  PFTSHANN: {
+    prepare(task, xs, ys, ntr, R) {
+      const c = task.cfg.c, h = task.cfg.h, n0 = xs.length;
+      const xt = Array.from(xs.slice(0, ntr)), L = lagSelect(xt, 10), Lm = Math.max(...L);
+      const F = pythFCM(xt.map(v => [v]), c, R);
+      const tail = pythMember(Array.from(xs.slice(ntr)).map(v => [v]), F.V, R);
+      const U = F.U.concat(tail.U), NM = F.NM.concat(tail.NM);
+      const feat = t => { const r = []; for (const l of L) { for (let j = 0; j < c; j++) r.push(U[t - l][j]); } for (const l of L) { for (let j = 0; j < c; j++) r.push(NM[t - l][j]); } return r; };
+      const trainRows = []; for (let t = Lm; t < ntr; t++) trainRows.push(feat(t));
+      const P = pcaFit(trainRows);
+      const IN = []; for (let t = Lm; t <= n0; t++) IN.push(lagRow(xs, t, L).concat(P.apply(feat(t))));
+      const m = L.length + P.k, D = (m + 3) * h + 2;
+      const x0m = xt.reduce((a, b) => a + b, 0) / ntr;
+      const out = new Float64Array(n0 + 1 - Lm), hh = new Float64Array(h);
+      return {
+        s: Lm, D, clamp: 2, info: {lags: L, pcs: P.k, explained: P.explained},
+        predict(th) { // multifpisgmdegexpfts.m with element-wise combination
+          const oB = m * h, oV = oB + h, oO = oV + h, al = th[D - 2], be = th[D - 1];
+          let y2 = x0m;
+          for (let t = 1; t <= n0; t++) {
+            y2 = al * xs[t - 1] + (1 - al) * y2;
+            if (t < Lm) continue;
+            const inp = IN[t - Lm];
+            let pr = 1;
+            for (let j = 0; j < h; j++) { let a = th[oB + j]; for (let i = 0; i < m; i++) a += inp[i] * th[i * h + j]; hh[j] = th[oV + j] * a + th[oO + j]; pr *= hh[j]; }
+            out[t - Lm] = be * sig(pr) + (1 - be) * y2;
+          }
+          if (Lm === 0) out[0] = NaN;
+          return out;
+        }
+      };
+    }
+  },
+  PFTSPS: {
+    prepare(task, xs, ys, ntr, R) { return picPrep(task, xs, null, ntr, R, false); }
+  },
+  MPFTSPS: {
+    prepare(task, xs, ys, ntr, R) { return picPrep(task, xs, ys, ntr, R, false); }
+  },
+  MIFTSPS: {
+    prepare(task, xs, ys, ntr, R) { return picPrep(task, xs, ys, ntr, R, true); }
+  }
+};
+function picPrep(task, xs, ys, ntr, R, intu) {
+  const c = task.cfg.c, p = task.cfg.p, m = task.cfg.h, n0 = xs.length, multi = !!ys;
+  const pt = t => multi ? [xs[t], ys[t]] : [xs[t]];
+  const Xtr = [], Xte = []; for (let t = 0; t < n0; t++) (t < ntr ? Xtr : Xte).push(pt(t));
+  let G;
+  if (intu) { const F = intFCM(Xtr, c, R, 0.85, 100), T = intMember(Xte, F.V, 0.85); G = [F.NM.concat(T.NM), F.U.concat(T.U)]; }
+  else {
+    const al = multi ? 0.85 : 0.9, F = picFCM(Xtr, c, R, al, 50), T = picMember(Xte, F.V, R, al);
+    G = multi ? [F.ND.concat(T.ND), F.Eta.concat(T.Eta), F.U.concat(T.U)] : [F.U.concat(T.U), F.ND.concat(T.ND), F.Eta.concat(T.Eta)];
+  }
+  const L = Array.from({length: p}, (_, i) => i + 1), s = p;
+  const IN = [];
+  for (let t = s; t <= n0; t++) {
+    const r = []; for (const M of G) for (let j = 0; j < c; j++) r.push(M[t - 1][j]); // memberships of the previous observation
+    r.push(...lagRow(xs, t, L)); if (multi) r.push(...lagRow(ys, t, L));
+    IN.push(r);
+  }
+  const D0 = G.length * c + (multi ? 2 : 1) * p, D = D0 * m + m, out = new Float64Array(n0 + 1 - s);
+  return {s, D, clamp: 0, info: {}, predict(th) { for (let k = 0; k < IN.length; k++) out[k] = piSigma(th, IN[k], m, D0); return out; }};
+}
+
+/* One PSO training run + test evaluation (one call of e.g. mdpisgmexpitsfts.m). */
+function runTask(task) {
+  const R = rng(task.seed), P = task.pso;
+  const x0 = task.series, y0 = task.cov, n0 = x0.length, nt = task.ntest, ntr = n0 - nt;
+  const mm = a => { let lo = Infinity, hi = -Infinity; for (let i = 0; i < ntr; i++) { if (a[i] < lo) lo = a[i]; if (a[i] > hi) hi = a[i]; } return [lo, (hi - lo) || 1]; };
+  const [mn, sc] = mm(x0), xs = Float64Array.from(x0, v => (v - mn) / sc);
+  let ys = null; if (y0) { const [ymn, ysc] = mm(y0); ys = Float64Array.from(y0, v => (v - ymn) / ysc); }
+  const S = METHODS[task.method].prepare(task, xs, ys, ntr, R);
+  const s = S.s, D = S.D;
+  if (ntr - s < 5) throw new Error('series too short');
+  const fit = th => {
+    const y = S.predict(th); let e = 0;
+    for (let t = s; t < ntr; t++) { const d = y[t - s] - xs[t]; e += d * d; }
+    const f = e / (ntr - s); return Number.isFinite(f) ? f : 1e12;
+  };
+  const ps = P.ps, itr = P.itr, vmax = P.vmax, lo0 = P.init === 'sym' ? -vmax : 0, w0 = P.init === 'sym' ? 2 * vmax : 1;
+  const A = [], V = [], pid = [], fp = new Float64Array(ps);
+  const clampTail = a => { for (let d = D - S.clamp; d < D; d++) a[d] = Math.min(1, Math.max(0, a[d])); };
+  for (let k = 0; k < ps; k++) {
+    A[k] = new Float64Array(D); V[k] = new Float64Array(D);
+    for (let d = 0; d < D; d++) { A[k][d] = lo0 + w0 * R(); V[k][d] = (2 * R() - 1) * vmax; }
+    if (S.clamp && P.init === 'sym') for (let d = D - S.clamp; d < D; d++) A[k][d] = R();
+  }
+  let gb = null, gf = Infinity;
+  for (let k = 0; k < ps; k++) { fp[k] = fit(A[k]); pid[k] = Float64Array.from(A[k]); if (fp[k] < gf) { gf = fp[k]; gb = Float64Array.from(A[k]); } }
+  let old = 1e6, kk = 0, cntR = 0, it = 0;
+  for (it = 1; it <= itr; it++) {
+    let w, c1, c2;
+    if (P.sched) { w = (P.w1 - P.w2) * ((itr - it) / itr) + P.w2; c1 = (P.c1f - P.c1i) * (it / itr) + P.c1i; c2 = (P.c2f - P.c2i) * (it / itr) + P.c2i; }
+    else { w = P.w; c1 = P.c1; c2 = P.c2; }
+    for (let k = 0; k < ps; k++) {
+      const a = A[k], v = V[k], pb = pid[k];
+      for (let d = 0; d < D; d++) {
+        let vv = v[d] * w + c1 * R() * (pb[d] - a[d]) + c2 * R() * (gb[d] - a[d]);
+        vv = Math.min(vmax, Math.max(-vmax, vv)); v[d] = vv; a[d] += vv;
+      }
+      if (S.clamp) clampTail(a);
+    }
+    if (P.restart > 0 && ++cntR >= P.restart) {
+      cntR = 0;
+      for (let k = 0; k < ps; k++) for (let d = 0; d < D; d++) { A[k][d] = R(); V[k][d] = (2 * R() - 1) * vmax; }
+    }
+    for (let k = 0; k < ps; k++) {
+      const f = fit(A[k]);
+      if (f < gf) { gf = f; gb = Float64Array.from(A[k]); }
+      if (f <= fp[k]) { fp[k] = f; pid[k].set(A[k]); }
+    }
+    if (P.patience > 0) {
+      if (Math.abs((old - gf) / (gf || EPS)) < P.tol) { if (++kk > P.patience) break; } else kk = 0;
+      old = gf;
+    }
+  }
+  const y = S.predict(gb), test = new Array(nt);
+  let se = 0, ae = 0, ape = 0, apen = 0, sm = 0, dh = 0;
+  for (let i = 0; i < nt; i++) {
+    const t = ntr + i, f = y[t - s] * sc + mn, a = x0[t], e = a - f;
+    test[i] = f; se += e * e; ae += Math.abs(e);
+    if (a !== 0) { ape += Math.abs(e / a); apen++; }
+    const den = Math.abs(a) + Math.abs(f); sm += den > 0 ? 2 * Math.abs(e) / den : 0;
+    if (task.da === 'sign') dh += Math.sign(a) === Math.sign(f) ? 1 : 0;
+    else { const pv = x0[t - 1]; dh += Math.sign(a - pv) === Math.sign(f - pv) ? 1 : 0; }
+  }
+  let q = 0; for (let i = 1; i < ntr; i++) q += Math.abs(x0[i] - x0[i - 1]); q /= Math.max(1, ntr - 1);
+  const next = y[n0 - s] * sc + mn;
+  return {
+    rmse: Math.sqrt(se / nt), mape: apen ? ape / apen : NaN, smape: sm / nt, mase: q > 0 ? (ae / nt) / q : NaN, da: dh / nt,
+    mse: gf, iters: Math.min(it, itr), seed: task.seed, info: S.info,
+    test: task.wantPred ? test : undefined, next: task.wantPred ? next : undefined
+  };
+}
+if (typeof WorkerGlobalScope !== 'undefined' && typeof self !== 'undefined' && self instanceof WorkerGlobalScope) {
+  self.onmessage = e => {
+    const { id, task } = e.data;
+    try { self.postMessage({ id, res: runTask(task) }); }
+    catch (err) { self.postMessage({ id, error: String(err && err.message || err) }); }
+  };
+}
+if (typeof module !== 'undefined') module.exports = { runTask, METHODS, rng, pacf, lagSelect, pythFCM, picFCM, intFCM, pcaFit };
+
+</script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const PROXY = 'https://script.google.com/macros/s/AKfycbxLT6WovzDv1jHANuUhM-NOxaSvvMxcQJi2TOMvUvtqgpAtYQ7AG_VUd3aVJH5HsfdmuQ/exec';
+const MOD = [
+  {k:'PFTSHANN', name:'PFTS-HANN', d:'Pythagorean FTS, hybrid modified Pi-Sigma + exponential smoothing ANN (2026)', col:'#c2410c', multi:false, lagAuto:true, hz:'hidden units'},
+  {k:'PFTSPS', name:'PFTS-PS', d:'Picture FTS with Pi-Sigma ANN', col:'#1f7a8c', multi:false, hz:'degree'},
+  {k:'MPFTSPS', name:'MPFTS-PS', d:'Multivariate picture FTS with Pi-Sigma ANN (target + covariate)', col:'#7b4fd6', multi:true, hz:'degree'},
+  {k:'MIFTSPS', name:'MIFTS-PS', d:'Multivariate intuitionistic FTS with Pi-Sigma ANN (target + covariate)', col:'#2e8b3e', multi:true, hz:'degree'}
+];
+const ORIG = {
+  PFTSHANN:{cmin:2,cmax:5,maxP:0,maxH:5,sel:10,fin:30,ps:30,itr:1000,vmax:1,restart:20,patience:100},
+  PFTSPS:{cmin:2,cmax:5,maxP:3,maxH:3,sel:10,fin:30,ps:30,itr:1000,vmax:1,restart:0,patience:0},
+  MPFTSPS:{cmin:2,cmax:5,maxP:3,maxH:3,sel:10,fin:30,ps:30,itr:1000,vmax:1,restart:0,patience:0},
+  MIFTSPS:{cmin:2,cmax:5,maxP:3,maxH:3,sel:10,fin:30,ps:30,itr:1000,vmax:1,restart:0,patience:0}
+};
+const MET = [
+  {k:'rmse', n:'RMSE', pct:false, hi:false, d:'Root mean squared error, in the units of the modelled series. Lower is better.'},
+  {k:'mape', n:'MAPE %', pct:true, hi:false, d:'Mean absolute percentage error (actual values equal to zero are skipped). Lower is better.'},
+  {k:'smape', n:'SMAPE %', pct:true, hi:false, d:'Symmetric MAPE: mean of 2|y − ŷ| / (|y| + |ŷ|), from 0 to 200%. Lower is better.'},
+  {k:'mase', n:'MASE', pct:false, hi:false, d:'Mean absolute scaled error: test MAE divided by the in-sample MAE of the naive random-walk forecast on the training part. Below 1 means better than the naive forecast.'},
+  {k:'da', n:'DA %', pct:true, hi:true, d:''}
+];
+const COLS = [['cmin','Min clusters'],['cmax','Max clusters'],['maxP','Max lags'],['maxH','Max size'],['sel','Search runs'],['fin','Final runs'],['ps','Swarm'],['itr','Iterations'],['vmax','vmax'],['restart','Restart (0 = off)'],['patience','Patience (0 = off)']];
+let S = {};
+let raw = [], rawC = null, rawDates = [], rawName = '', covName = '';
+let series = [], cov = null, dates = [], seriesName = '';
+const TR = {level:'level', logret:'log returns (%)', simret:'simple returns (%)', absret:'absolute log returns (%)', sqret:'squared log returns', rollsd:'rolling std. dev. of log returns (%)'};
+const daMode = () => ($('tr').value === 'logret' || $('tr').value === 'simret') ? 'sign' : 'change';
+let RESULTS = null, running = false;
+
+/* ---------- method list & settings ---------- */
+$('modList').innerHTML = MOD.map(m => `<label class="mod" id="card_${m.k}"><input type="checkbox" id="use_${m.k}" checked><div><b><i class="sw" style="background:${m.col}"></i>${m.name}</b><span>${m.d}</span></div></label>`).join('');
+function preset(kind) {
+  for (const m of MOD) {
+    const o = {...ORIG[m.k]};
+    if (kind === 'quick') { o.cmax = 3; o.maxH = m.lagAuto ? 3 : 2; o.maxP = m.lagAuto ? 0 : 2; o.sel = 2; o.fin = 5; o.itr = 200; if (!o.patience) o.patience = 50; }
+    S[m.k] = o;
+  }
+  drawTable();
+}
+function drawTable() {
+  $('ptab').innerHTML = `<tr><th>Method</th>${COLS.map(c => `<th>${c[1]}</th>`).join('')}</tr>` + MOD.map(m => `<tr><td><b>${m.name}</b><br><span class="mut small">size = ${m.hz}</span></td>${COLS.map(([k]) => {
+    if (k === 'maxP' && m.lagAuto) return '<td><span class="mut small">PACF</span></td>';
+    return `<td><input type="number" data-m="${m.k}" data-k="${k}" value="${S[m.k][k]}" min="${k==='vmax'?0.01:(k==='restart'||k==='patience')?0:1}" step="${k==='vmax'?'any':1}" aria-label="${m.name} ${k}"></td>`;
+  }).join('')}</tr>`).join('');
+  updateCost();
+}
+$('ptab').addEventListener('input', e => {
+  const t = e.target; if (!t.dataset.m) return;
+  const v = parseFloat(t.value), k = t.dataset.k;
+  if (Number.isFinite(v) && v >= 0) S[t.dataset.m][k] = k === 'vmax' ? v : Math.round(v);
+  if (k === 'cmin' || k === 'cmax') S[t.dataset.m][k] = Math.max(2, S[t.dataset.m][k]);
+  updateCost();
+});
+$('modList').addEventListener('change', updateCost);
+$('pQuick').onclick = () => preset('quick');
+$('pOrig').onclick = () => preset('orig');
+function grid(m) {
+  const o = S[m.k], out = [];
+  for (let c = o.cmin; c <= Math.max(o.cmin, o.cmax); c++)
+    for (let h = 1; h <= Math.max(1, o.maxH); h++) {
+      if (m.lagAuto) out.push({c, h});
+      else for (let p = 1; p <= Math.max(1, o.maxP); p++) out.push({c, p, h});
+    }
+  return out;
+}
+const usable = m => !m.multi || !!cov;
+const chosen = () => MOD.filter(m => $('use_' + m.k).checked && usable(m));
+function updateCost() {
+  let n = 0; for (const m of chosen()) n += grid(m).length * S[m.k].sel + S[m.k].fin;
+  $('cost').textContent = `This setup trains ${n.toLocaleString('en')} networks in total.` + (MOD.some(m => m.multi && !cov) ? ' Multivariate methods are skipped until a covariate is loaded.' : '');
+  for (const m of MOD) $('card_' + m.k).classList.toggle('off', !usable(m));
+}
+$('nw').value = Math.max(1, Math.min(8, (navigator.hardwareConcurrency || 4) - 1));
+
+/* ---------- data sources ---------- */
+document.querySelectorAll('.src button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.src button').forEach(x => x.setAttribute('aria-pressed', x === b));
+  ['yahoo', 'paper', 'file'].forEach(s => $('src-' + s).classList.toggle('hide', s !== b.dataset.src));
+});
+const say = (t, err) => { $('dataMsg').textContent = t; $('dataMsg').className = 'small' + (err ? ' err' : ''); };
+function setData(vals, cvals, dts, name, cname) {
+  raw = vals; rawC = cvals; rawDates = dts || []; rawName = name; covName = cname || '';
+  $('dlData').disabled = false;
+  applyTransform();
+}
+function trans(v, k, w) {
+  const r = []; for (let i = 1; i < v.length; i++) r.push(k === 'simret' ? 100 * (v[i] / v[i - 1] - 1) : 100 * Math.log(v[i] / v[i - 1]));
+  if (k === 'logret' || k === 'simret') return {v: r, off: 1};
+  if (k === 'absret') return {v: r.map(Math.abs), off: 1};
+  if (k === 'sqret') return {v: r.map(x => x * x), off: 1};
+  const o = []; for (let i = w - 1; i < r.length; i++) { const s = r.slice(i - w + 1, i + 1), m = s.reduce((a, b) => a + b, 0) / w; o.push(Math.sqrt(s.reduce((a, b) => a + (b - m) ** 2, 0) / (w - 1))); }
+  return {v: o, off: w};
+}
+function applyTransform() {
+  const k = $('tr').value, w = Math.max(2, parseInt($('win').value) || 20);
+  $('winBox').classList.toggle('hide', k !== 'rollsd'); $('trNote').textContent = '';
+  if (!raw.length) return;
+  if (k === 'level') { series = raw.slice(); cov = rawC ? rawC.slice() : null; dates = rawDates.slice(); seriesName = rawName; }
+  else {
+    if (raw.some(v => !(v > 0)) || (rawC && rawC.some(v => !(v > 0)))) { $('tr').value = 'level'; $('trNote').textContent = 'Returns and volatility need strictly positive values; the level series is used.'; return applyTransform(); }
+    const a = trans(raw, k, w); series = a.v; cov = rawC ? trans(rawC, k, w).v : null;
+    dates = rawDates.length ? rawDates.slice(a.off) : [];
+    seriesName = `${rawName} · ${TR[k]}${k === 'rollsd' ? `, window ${w}` : ''}`;
+    if (k === 'logret' || k === 'simret') $('trNote').textContent = 'MAPE and SMAPE are unreliable for returns (values near zero). Directional accuracy compares signs.';
+  }
+  drawSeries(); updateSplit(); updateCost();
+}
+$('tr').onchange = applyTransform;
+$('win').addEventListener('input', applyTransform);
+['ntest', 'nval'].forEach(id => $(id).addEventListener('input', () => { drawSeries(); updateSplit(); }));
+const nT = () => Math.max(2, parseInt($('ntest').value) || 20), nV = () => Math.max(2, parseInt($('nval').value) || 20);
+function updateSplit() {
+  const n = series.length, t = nT(), v = nV();
+  $('splitInfo').innerHTML = `<span><b>${esc(seriesName)}</b> · ${n} observations${cov ? ` · covariate: ${esc(covName)}` : ' · no covariate'}</span><span><i style="background:var(--mut)"></i>Training ${n - t - v}</span><span><i style="background:#e8a10a"></i>Validation ${v}</span><span><i style="background:var(--acc)"></i>Test ${t}</span>`;
+}
+
+/* Yahoo Finance through the Apps Script relay */
+async function yahoo(sym, p1, p2, interval, fld) {
+  const url = `${PROXY}?symbol=${encodeURIComponent(sym)}&p1=${p1}&p2=${p2}&interval=${interval}`;
+  const j = await (await fetch(url)).json();
+  if (j.error) throw new Error(j.error);
+  const src = j[fld] || j.close, out = new Map();
+  for (let i = 0; i < j.dates.length; i++) { const v = src[i]; if (v !== null && v !== undefined && isFinite(v)) out.set(j.dates[i], +(+v).toPrecision(10)); }
+  return out;
+}
+const fldName = f => ({close:'close', adjclose:'adjusted close', open:'open'})[f];
+async function loadYahoo(sym, csym, start, end, interval, fld, label) {
+  const p1 = Math.floor(new Date(start).getTime() / 1000), p2 = Math.floor(new Date(end).getTime() / 1000) + 86400;
+  if (!(p2 > p1)) { say('The start date must be before the end date.', true); return; }
+  say(`Downloading ${sym}${csym ? ' and ' + csym : ''}…`);
+  try {
+    const [A, B] = await Promise.all([yahoo(sym, p1, p2, interval, fld), csym ? yahoo(csym, p1, p2, interval, fld) : null]);
+    const ds = [...A.keys()].filter(d => !B || B.has(d));
+    if (ds.length < 40) throw new Error(`only ${ds.length} common observations in this range; widen the dates`);
+    const name = label || `${sym} ${fldName(fld)} (${ds[0]} to ${ds[ds.length - 1]})`;
+    setData(ds.map(d => A.get(d)), B ? ds.map(d => B.get(d)) : null, ds, name, csym ? `${csym} ${fldName(fld)}` : '');
+    say(`${ds.length} observations loaded${B ? ` (dates common to both series; ${A.size - ds.length} target dates without a covariate value were dropped)` : ''}.`);
+  } catch (e) { say('Could not download: ' + e.message + '. Check the symbols and dates, or load a file.', true); }
+}
+{ const end = new Date(), start = new Date(end.getTime() - 365.25 * 864e5); $('yf-end').value = end.toISOString().slice(0, 10); $('yf-start').value = start.toISOString().slice(0, 10); }
+$('yf-go').onclick = async () => {
+  $('yf-go').disabled = true;
+  await loadYahoo(($('yf-sym').value.trim() || $('yf-pre').value).toUpperCase(), $('yf-cov').value.trim().toUpperCase(), $('yf-start').value, $('yf-end').value, $('yf-int').value, $('yf-fld').value);
+  $('yf-go').disabled = false;
+};
+$('pp-go').onclick = async () => {
+  const s = $('pp-idx').value, c = s === '^GSPC' ? '^DJI' : '^GSPC', e = $('pp-ser').value, k = $('pp-ser').selectedIndex + 1;
+  $('pp-go').disabled = true; $('tr').value = 'level'; $('nval').value = 20; $('ntest').value = 20;
+  await loadYahoo(s, c, '2023-01-03', e, '1d', 'open', `${s === '^GSPC' ? 'S&P 500' : 'Dow Jones 30'} opening prices, series ${k} (2023-01-03 to ${e})`);
+  $('pp-go').disabled = false;
+};
+
+/* files and pasted values */
+let table = null;
+function numify(v) {
+  if (typeof v === 'number') return v;
+  if (v == null) return NaN;
+  let s = String(v).trim().replace(/\s/g, '');
+  if (/^-?\d{1,3}(\.\d{3})+,\d+$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');
+  else if (/^-?\d+,\d+$/.test(s)) s = s.replace(',', '.');
+  else s = s.replace(/,/g, '');
+  return s === '' ? NaN : Number(s);
+}
+function useTable(rows, name) {
+  rows = rows.filter(r => r && r.some(c => c !== '' && c != null));
+  if (!rows.length) { say('No data found in the file.', true); return; }
+  const r1 = rows[1] || [];
+  const header = rows[0].some((c, j) => c !== '' && c != null && !Number.isFinite(numify(c)) && Number.isFinite(numify(r1[j])));
+  const body = header ? rows.slice(1) : rows, ncol = Math.max(...rows.map(r => r.length)), cols = [];
+  for (let j = 0; j < ncol; j++) {
+    const v = body.map(r => numify(r[j])), ok = v.filter(Number.isFinite).length;
+    if (ok >= Math.max(10, body.length * 0.8)) cols.push({j, label: header ? String(rows[0][j] ?? `Column ${j + 1}`) : `Column ${j + 1}`});
+  }
+  if (!cols.length) { say('No numeric column with enough values was found.', true); return; }
+  const dcol = header ? rows[0].findIndex(c => /date|tarih|time/i.test(String(c))) : -1;
+  table = {body, name, dcol};
+  const pref = cols.find(c => /close/i.test(c.label)) || cols[cols.length - 1];
+  $('colT').innerHTML = cols.map(c => `<option value="${c.j}" ${c === pref ? 'selected' : ''}>${esc(c.label)}</option>`).join('');
+  $('colC').innerHTML = '<option value="">none</option>' + cols.map(c => `<option value="${c.j}">${esc(c.label)}</option>`).join('');
+  $('colT').disabled = false; $('colC').disabled = cols.length < 2;
+  pickCols();
+}
+function pickCols() {
+  const j = +$('colT').value, jc = $('colC').value === '' ? -1 : +$('colC').value;
+  const rows = table.body.filter(r => Number.isFinite(numify(r[j])) && (jc < 0 || Number.isFinite(numify(r[jc]))));
+  const lab = s => $(s).selectedOptions[0] ? $(s).selectedOptions[0].textContent : '';
+  setData(rows.map(r => numify(r[j])), jc < 0 ? null : rows.map(r => numify(r[jc])), table.dcol >= 0 ? rows.map(r => String(r[table.dcol])) : [], `${table.name} · ${lab('colT')}`, jc < 0 ? '' : lab('colC'));
+  say(`Loaded ${rows.length} rows from ${table.name}` + (table.body.length - rows.length ? ` (${table.body.length - rows.length} incomplete rows skipped).` : '.'));
+}
+$('colT').onchange = () => table && pickCols();
+$('colC').onchange = () => table && pickCols();
+function parseText(txt) {
+  const lines = txt.split(/\r?\n/);
+  const sep = lines.some(l => l.includes('\t')) ? '\t' : lines.some(l => l.includes(';')) ? ';' : lines.some(l => /,/.test(l) && !/^\s*-?[\d.]+,\d+\s*$/.test(l)) ? ',' : /\s+/;
+  return lines.map(l => l.split(sep).map(c => c.trim().replace(/^"|"$/g, '')));
+}
+function loadXLSX() {
+  return new Promise((res, rej) => {
+    if (window.XLSX) return res(window.XLSX);
+    const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+    s.onload = () => res(window.XLSX); s.onerror = () => rej(new Error('Excel reader could not be loaded')); document.head.appendChild(s);
+  });
+}
+$('file').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    if (/\.xlsx?$/i.test(f.name)) {
+      say('Reading Excel file…');
+      const X = await loadXLSX(), wb = X.read(await f.arrayBuffer(), {type: 'array', cellDates: true}), ws = wb.Sheets[wb.SheetNames[0]];
+      useTable(X.utils.sheet_to_json(ws, {header: 1, raw: false, defval: ''}), f.name);
+    } else useTable(parseText(await f.text()), f.name);
+  } catch (err) { say('Could not read the file: ' + err.message, true); }
+};
+$('pasteUse').onclick = () => {
+  const rows = parseText($('paste').value.trim()).map(r => r.map(numify)).filter(r => Number.isFinite(r[0]));
+  if (rows.length < 40) { say('Please paste at least 40 values.', true); return; }
+  const two = rows.every(r => Number.isFinite(r[1])); table = null;
+  setData(rows.map(r => r[0]), two ? rows.map(r => r[1]) : null, [], 'pasted values', two ? 'pasted covariate' : '');
+  say(`Using ${rows.length} pasted values${two ? ' with a covariate' : ''}.`);
+};
+
+/* ---------- downloads ---------- */
+const q = s => `"${String(s).replace(/"/g, '""')}"`;
+function save(text, name) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type: 'text/csv'}));
+  a.download = name.replace(/[^\w.-]+/g, '_'); document.body.appendChild(a); a.click(); a.remove();
+}
+function dataCsv() {
+  const n = series.length, t = nT(), v = nV(), off = raw.length - n, L = [];
+  L.push(['observation', 'date', 'set', `target_${TR[$('tr').value]}`, ...(cov ? [`covariate_${TR[$('tr').value]}`] : []), 'target_raw', ...(rawC ? ['covariate_raw'] : [])].map(q).join(','));
+  for (let i = 0; i < n; i++) L.push([i + 1, q(dates[i] || ''), i >= n - t ? 'test' : i >= n - t - v ? 'validation' : 'training', series[i], ...(cov ? [cov[i]] : []), raw[i + off], ...(rawC ? [rawC[i + off]] : [])].join(','));
+  return `# ${seriesName}${cov ? ' | covariate: ' + covName : ''}\n` + L.join('\n');
+}
+$('dlData').onclick = $('dlData2').onclick = () => series.length && save(dataCsv(), 'fts_data_' + seriesName + '.csv');
+
+/* ---------- charts (plain SVG) ---------- */
+const fmt = v => { const a = Math.abs(v); if (!Number.isFinite(v)) return '—'; if (a < 1e-12) return '0'; return a >= 1000 ? v.toLocaleString('en', {maximumFractionDigits: 1}) : a >= 1 ? v.toFixed(2) : a >= 0.1 ? v.toFixed(4) : v.toPrecision(4); };
+function axes(W, H, pad, lo, hi, nx, xlab) {
+  let g = '';
+  const rw = (hi - lo) / (W < 520 ? 3 : 5), mag = 10 ** Math.floor(Math.log10(rw)), st = [1, 2, 2.5, 5, 10].map(f => f * mag).find(f => f >= rw);
+  for (let v = Math.ceil(lo / st) * st; v <= hi + 1e-12; v += st) {
+    const y = H - pad.b - (H - pad.t - pad.b) * (v - lo) / (hi - lo);
+    g += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${pad.l - 8}" y="${y + 4}" text-anchor="end" font-size="12" fill="var(--mut)">${esc(fmt(v))}</text>`;
+  }
+  if (xlab) xlab.forEach(([i, lab], k) => {
+    const x = pad.l + (W - pad.l - pad.r) * i / Math.max(1, nx - 1), an = k === 0 ? 'start' : k === xlab.length - 1 ? 'end' : 'middle';
+    g += `<text x="${x}" y="${H - pad.b + 18}" text-anchor="${an}" font-size="12" fill="var(--mut)">${esc(lab)}</text>`;
+  });
+  return g;
+}
+const path = (vals, X, Y) => vals.map((v, i) => Number.isFinite(v) ? `${i && Number.isFinite(vals[i - 1]) ? 'L' : 'M'}${X(i).toFixed(1)},${Y(v).toFixed(1)}` : '').join('');
+function xLabels(n, labelOf, W) { const k = W < 520 ? 3 : 6, out = []; for (let i = 0; i < k; i++) { const idx = Math.round((n - 1) * i / (k - 1)); out.push([idx, labelOf(idx)]); } return out; }
+function drawSeries() {
+  const s = $('seriesSvg'), W = s.clientWidth, H = s.clientHeight; if (!W || !series.length) return;
+  const pad = {l: 70, r: 12, t: 12, b: 28}, n = series.length, t = nT(), v = nV();
+  let lo = Math.min(...series), hi = Math.max(...series); const m = (hi - lo) * 0.05 || 1; lo -= m; hi += m;
+  const X = i => pad.l + (W - pad.l - pad.r) * i / (n - 1), Y = y => H - pad.b - (H - pad.t - pad.b) * (y - lo) / (hi - lo);
+  const xv = X(Math.max(0, n - t - v - 0.5)), xt = X(Math.max(0, n - t - 0.5));
+  s.innerHTML = `<rect x="${xv}" y="${pad.t}" width="${Math.max(0, xt - xv)}" height="${H - pad.t - pad.b}" fill="var(--val)"/><rect x="${xt}" y="${pad.t}" width="${Math.max(0, X(n - 1) - xt)}" height="${H - pad.t - pad.b}" fill="var(--tst)"/>` +
+    axes(W, H, pad, lo, hi, n, xLabels(n, i => dates[i] || String(i + 1), W)) + `<path d="${path(series, X, Y)}" fill="none" stroke="var(--ink)" stroke-width="1.6"/>`;
+}
+const hidden = new Set();
+function drawForecast() {
+  const s = $('fcSvg'), W = s.clientWidth, H = s.clientHeight; if (!W || !RESULTS) return;
+  const R = RESULTS, t = R.ntest, ctx = Math.min(2 * t, R.series.length - t), n = ctx + t, act = R.series.slice(R.series.length - n);
+  const lines = R.models.filter(r => r.best && !hidden.has(r.k)).map(r => ({col: r.col, v: Array(ctx).fill(NaN).concat(r.best.test)}));
+  const all = act.concat(...lines.map(l => l.v.filter(Number.isFinite)));
+  let lo = Math.min(...all), hi = Math.max(...all); const m = (hi - lo) * 0.06 || 1; lo -= m; hi += m;
+  const pad = {l: 70, r: 12, t: 12, b: 28}, X = i => pad.l + (W - pad.l - pad.r) * i / (n - 1), Y = y => H - pad.b - (H - pad.t - pad.b) * (y - lo) / (hi - lo);
+  const off = R.series.length - n, xt = X(ctx - 0.5);
+  s.innerHTML = `<rect x="${xt}" y="${pad.t}" width="${X(n - 1) - xt}" height="${H - pad.t - pad.b}" fill="var(--tst)" opacity=".6"/>` +
+    axes(W, H, pad, lo, hi, n, xLabels(n, i => R.dates[off + i] || String(off + i + 1), W)) +
+    `<path d="${path(act, X, Y)}" fill="none" stroke="var(--ink)" stroke-width="2.4"/>` + act.map((v, i) => `<circle cx="${X(i)}" cy="${Y(v)}" r="2.6" fill="var(--ink)"/>`).join('') +
+    lines.map(l => `<path d="${path(l.v, X, Y)}" fill="none" stroke="${l.col}" stroke-width="1.8"/>`).join('') + `<text x="${xt + 6}" y="${pad.t + 16}" font-size="12" fill="var(--mut)">test set</text>`;
+}
+function drawStrip() {
+  const s = $('stripSvg'), W = s.clientWidth, H = s.clientHeight; if (!W || !RESULTS) return;
+  const M = MET.find(x => x.k === metric), sc = M.pct ? 100 : 1, val = u => sc * u[M.k];
+  $('stripTitle').textContent = `Spread of test ${M.n} across final runs`;
+  const ms = RESULTS.models.filter(r => r.runs && r.runs.length), vals = ms.flatMap(r => r.runs.map(val)).filter(Number.isFinite);
+  if (!vals.length) { s.innerHTML = ''; return; }
+  let lo = Math.min(...vals), hi = Math.max(...vals); const m = (hi - lo) * 0.08 || Math.abs(lo) * 0.05 || 1; lo -= m; hi += m;
+  const pad = {l: 70, r: 12, t: 10, b: 30}, bw = (W - pad.l - pad.r) / ms.length, Y = y => H - pad.b - (H - pad.t - pad.b) * (y - lo) / (hi - lo);
+  let g = axes(W, H, pad, lo, hi, 0, null);
+  ms.forEach((r, k) => {
+    const cx = pad.l + bw * (k + 0.5), Rn = rng(k + 1);
+    for (const u of r.runs) if (Number.isFinite(val(u))) g += `<circle cx="${cx + (Rn() - 0.5) * Math.min(bw * 0.5, 40)}" cy="${Y(val(u))}" r="3.4" fill="${r.col}" opacity=".75"/>`;
+    const md = r.st[M.k] ? r.st[M.k].median : NaN;
+    if (Number.isFinite(md)) g += `<line x1="${cx - Math.min(bw * 0.35, 30)}" x2="${cx + Math.min(bw * 0.35, 30)}" y1="${Y(md)}" y2="${Y(md)}" stroke="var(--ink)" stroke-width="2.2"/>`;
+    g += `<text x="${cx}" y="${H - 9}" text-anchor="middle" font-size="12" fill="var(--mut)">${esc(r.name)}</text>`;
+  });
+  s.innerHTML = g;
+}
+new ResizeObserver(() => { drawSeries(); drawForecast(); drawStrip(); }).observe(document.body);
+
+/* ---------- worker pool ---------- */
+const SRC = $('engine-src').textContent;
+(0, eval)(SRC.replace(/if \(typeof module[\s\S]*$/, '') + ';window.__runTask=runTask;window.__rng=rng;');
+const rng = window.__rng;
+let pool = [], queue = [], busy = new Map(), nextId = 1, useWorkers = true;
+function makePool(n) {
+  killPool();
+  try { const url = URL.createObjectURL(new Blob([SRC], {type: 'text/javascript'})); for (let i = 0; i < n; i++) { const w = new Worker(url); w.onmessage = onMsg; w.onerror = () => { useWorkers = false; }; w.idle = true; pool.push(w); } }
+  catch (e) { useWorkers = false; pool = []; }
+}
+function killPool() { pool.forEach(w => w.terminate()); pool = []; busy.clear(); }
+function onMsg(e) { const {id, res, error} = e.data, job = busy.get(id); busy.delete(id); e.target.idle = true; if (job) error ? job.rej(new Error(error)) : job.res(res); pump(); }
+function pump() {
+  if (!running) return;
+  if (!useWorkers) {
+    if (queue.length && !pump.loop) { pump.loop = true; setTimeout(() => { pump.loop = false; const j = queue.shift(); if (j) { try { j.res(window.__runTask(j.task)); } catch (e) { j.rej(e); } } pump(); }, 0); }
+    return;
+  }
+  for (const w of pool) { if (!queue.length) break; if (!w.idle) continue; const j = queue.shift(), id = nextId++; w.idle = false; busy.set(id, j); w.postMessage({id, task: j.task}); }
+}
+const submit = task => new Promise((res, rej) => { queue.push({task, res, rej}); pump(); });
+
+/* ---------- experiment ---------- */
+function seedOf(...a) { let h = 2166136261 >>> 0; for (const v of a) { h ^= (v >>> 0); h = Math.imul(h, 16777619) >>> 0; h ^= h >>> 13; } return h >>> 0; }
+function stats(v) {
+  v = v.filter(Number.isFinite); const n = v.length; if (!n) return null;
+  const s = [...v].sort((a, b) => a - b), mean = v.reduce((a, b) => a + b, 0) / n;
+  const qq = p => { const pos = n * p - 0.5; if (pos <= 0) return s[0]; if (pos >= n - 1) return s[n - 1]; const i = Math.floor(pos); return s[i] + (pos - i) * (s[i + 1] - s[i]); };
+  const sd = n > 1 ? Math.sqrt(v.reduce((a, b) => a + (b - mean) ** 2, 0) / (n - 1)) : 0;
+  return {mean, median: qq(0.5), sd, iqr: qq(0.75) - qq(0.25), min: s[0], max: s[n - 1]};
+}
+const arch = (m, c) => m.lagAuto ? `c = ${c.c}, ${c.h} hidden unit${c.h > 1 ? 's' : ''}` : `c = ${c.c}, p = ${c.p}, degree ${c.h}`;
+const psoOf = (m, o) => m.lagAuto
+  ? {ps: o.ps, itr: o.itr, vmax: o.vmax, init: 'sym', sched: true, w1: 0.4, w2: 0.9, c1i: 2, c1f: 1, c2i: 1, c2f: 2, restart: o.restart, patience: o.patience, tol: 1e-3}
+  : {ps: o.ps, itr: o.itr, vmax: o.vmax, init: 'unit', sched: false, w: 0.9, c1: 2, c2: 2, restart: o.restart, patience: o.patience, tol: 1e-3};
+let done = 0, total = 0, t0 = 0;
+function tick() {
+  done++; const f = done / total; $('bar').style.width = (100 * f).toFixed(1) + '%';
+  const el = (Date.now() - t0) / 1000, eta = f > 0.02 ? el / f - el : NaN;
+  $('status').textContent = `Trained ${done} of ${total} networks · ${Math.round(el)} s elapsed` + (Number.isFinite(eta) ? ` · about ${eta > 90 ? Math.round(eta / 60) + ' min' : Math.round(eta) + ' s'} left` : '');
+}
+async function runModel(m, R) {
+  const o = S[m.k], pso = psoOf(m, o), base = +$('seed').value | 0, mi = MOD.indexOf(m), n = R.series.length;
+  const xv = R.series.slice(0, n - R.ntest), cv = m.multi ? R.cov.slice(0, n - R.ntest) : null, G = grid(m);
+  const B = await Promise.all(G.map((c, gi) => Promise.all(Array.from({length: o.sel}, (_, r) =>
+    submit({method: m.k, cfg: c, series: xv, cov: cv, ntest: R.nval, pso, da: R.da, seed: seedOf(base, mi, 1, gi, r)}).then(x => { tick(); return x; }, e => { tick(); return {rmse: NaN, err: e.message}; })
+  )).then(rs => { const st = stats(rs.map(x => x.rmse)); return {cfg: c, mean: st ? st.mean : Infinity, sd: st ? st.sd : NaN}; })));
+  const ok = B.filter(b => Number.isFinite(b.mean)), rec = {k: m.k, name: m.name, col: m.col, B};
+  if (!ok.length) { for (let i = 0; i < o.fin; i++) tick(); rec.fail = 'The series is too short for every hyperparameter combination of this method.'; return rec; }
+  const best = ok.reduce((a, b) => b.mean < a.mean ? b : a);
+  rec.cfg = best.cfg; rec.arch = arch(m, best.cfg);
+  rec.runs = await Promise.all(Array.from({length: o.fin}, (_, r) =>
+    submit({method: m.k, cfg: best.cfg, series: R.series, cov: m.multi ? R.cov : null, ntest: R.ntest, pso, da: R.da, seed: seedOf(base, mi, 2, r), wantPred: true}).then(x => { tick(); return x; })));
+  rec.st = {}; for (const M of MET) rec.st[M.k] = stats(rec.runs.map(u => (M.pct ? 100 : 1) * u[M.k]));
+  rec.best = rec.runs.reduce((a, b) => b.rmse < a.rmse ? b : a);
+  if (m.lagAuto && rec.best.info) rec.arch += ` · lags ${rec.best.info.lags.join(', ')} · ${rec.best.info.pcs} PC${rec.best.info.pcs === 1 ? '' : 's'}`;
+  return rec;
+}
+$('go').onclick = async () => {
+  const ms = chosen(), t = nT(), v = nV();
+  if (!series.length) { $('status').textContent = 'Load a series first.'; return; }
+  if (!ms.length) { $('status').textContent = 'Choose at least one method (multivariate methods need a covariate).'; return; }
+  if (series.length < t + v + 30) { $('status').textContent = `The series needs at least ${t + v + 30} observations for these test and validation sizes.`; return; }
+  RESULTS = {series: series.slice(), cov: cov ? cov.slice() : null, covName, dates: dates.slice(), name: seriesName, tr: $('tr').value, da: daMode(), lastPrice: raw[raw.length - 1], ntest: t, nval: v, seed: +$('seed').value | 0, models: [], settings: JSON.parse(JSON.stringify(S))};
+  total = ms.reduce((a, m) => a + grid(m).length * S[m.k].sel + S[m.k].fin, 0); done = 0; t0 = Date.now();
+  running = true; useWorkers = true; queue = [];
+  makePool(Math.max(1, Math.min(32, parseInt($('nw').value) || 2)));
+  $('go').disabled = true; $('stop').disabled = false; $('bar').style.width = '0';
+  $('results').style.display = 'block'; hidden.clear();
+  $('status').textContent = `Starting ${total} training runs…`;
+  try {
+    await Promise.all(ms.map(m => runModel(m, RESULTS).then(r => { RESULTS.models.push(r); RESULTS.models.sort((a, b) => MOD.findIndex(x => x.k === a.k) - MOD.findIndex(x => x.k === b.k)); renderResults(false); })));
+    const el = Math.round((Date.now() - t0) / 1000);
+    $('status').textContent = `Finished: ${total} networks trained in ${el >= 120 ? Math.round(el / 60) + ' min' : el + ' s'}.`;
+    renderResults(true);
+  } catch (e) { if (running) $('status').textContent = 'Error: ' + e.message; }
+  finally { running = false; killPool(); $('go').disabled = false; $('stop').disabled = true; }
+};
+$('stop').onclick = () => {
+  running = false; const qq = queue; queue = []; qq.forEach(j => j.rej(new Error('stopped'))); busy.forEach(j => j.rej(new Error('stopped'))); killPool();
+  $('status').textContent = 'Stopped. Methods that finished before stopping are shown below.'; $('go').disabled = false; $('stop').disabled = true;
+};
+
+/* ---------- results ---------- */
+let metric = 'rmse';
+const isRet = () => RESULTS && (RESULTS.tr === 'logret' || RESULTS.tr === 'simret');
+const implied = r => RESULTS.tr === 'logret' ? RESULTS.lastPrice * Math.exp(r / 100) : RESULTS.lastPrice * (1 + r / 100);
+const mval = (M, v) => !Number.isFinite(v) ? '—' : M.pct ? v.toFixed(2) : M.k === 'mase' ? v.toFixed(3) : fmt(v);
+function statTable() {
+  const M = MET.find(x => x.k === metric);
+  $('mtabs').innerHTML = MET.map(x => `<button role="tab" aria-selected="${x.k === metric}" data-m="${x.k}">${x.n}</button>`).join('');
+  $('mdesc').textContent = M.k === 'da' ? (RESULTS.da === 'sign' ? 'Directional accuracy (%): share of test points where the forecast return has the same sign as the actual return. Higher is better.' : 'Directional accuracy (%): share of test points where the forecast moves in the same direction from the previous actual value as the actual value does. Higher is better.') : M.d;
+  const rs = RESULTS.models.filter(r => r.st && r.st[M.k]), F = ['mean', 'median', 'sd', 'iqr', 'min', 'max'], ret = isRet();
+  const bestOf = f => (M.hi ? Math.max : Math.min)(...rs.map(r => r.st[M.k][f]));
+  $('tStat').innerHTML = `<tr><th>Method</th><th style="text-align:left">Selected hyperparameters</th><th>Mean</th><th>Median</th><th>Std. dev.</th><th>IQR</th><th>Min</th><th>Max</th><th>Next value</th>${ret ? '<th>Implied next price</th>' : ''}</tr>` +
+    RESULTS.models.map(r => r.fail ? `<tr><td><b>${esc(r.name)}</b></td><td style="text-align:left" colspan="${ret ? 9 : 8}" class="mut">${esc(r.fail)}</td></tr>` : !r.st ? '' :
+    `<tr><td><b>${esc(r.name)}</b></td><td style="text-align:left">${esc(r.arch)}</td>${F.map(f => { const v = r.st[M.k] ? r.st[M.k][f] : NaN; return `<td class="${rs.length > 1 && Number.isFinite(v) && v === bestOf(f) && f !== 'sd' && f !== 'iqr' ? 'best' : ''}">${esc(mval(M, v))}</td>`; }).join('')}<td>${esc(fmt(r.best.next))}</td>${ret ? `<td>${esc(fmt(implied(r.best.next)))}</td>` : ''}</tr>`).join('');
+}
+$('mtabs').addEventListener('click', e => { const k = e.target.dataset.m; if (!k) return; metric = k; statTable(); drawStrip(); });
+function renderResults(final) {
+  const R = RESULTS;
+  $('resTitle').textContent = `4 · Results · ${R.name}`;
+  $('resNote').textContent = `${R.series.length} observations · validation ${R.nval} · test ${R.ntest} · seed ${R.seed}${R.cov ? ' · covariate ' + R.covName : ''}. Highlighted: best value per column (lowest error, highest DA).` + (final ? '' : ' More methods are still running…');
+  statTable();
+  $('legend').innerHTML = `<label><i style="background:var(--ink);height:4px"></i>Actual</label>` + R.models.filter(r => r.best).map(r => `<label><input type="checkbox" data-k="${r.k}" ${hidden.has(r.k) ? '' : 'checked'}><i style="background:${r.col}"></i>${esc(r.name)}</label>`).join('');
+  drawForecast(); drawStrip();
+  $('details').innerHTML = R.models.map(r => {
+    const B = [...r.B].sort((a, b) => a.mean - b.mean), m = MOD.find(x => x.k === r.k);
+    return `<details class="det"><summary><i class="sw" style="background:${r.col}"></i>${esc(r.name)}${r.arch ? ' · ' + esc(r.arch) : ''}</summary><div class="cols">
+      <div><p class="small mut">Hyperparameter search: mean (std. dev.) validation RMSE over ${R.settings[r.k].sel} runs, best first.</p><div class="scroll"><table><tr><th>Hyperparameters</th><th>Mean RMSE</th><th>Std. dev.</th></tr>${B.map(b => `<tr><td>${esc(arch(m, b.cfg))}</td><td>${Number.isFinite(b.mean) ? esc(fmt(b.mean)) : '—'}</td><td>${Number.isFinite(b.sd) ? esc(fmt(b.sd)) : '—'}</td></tr>`).join('')}</table></div></div>
+      <div>${r.runs ? `<p class="small mut">Final runs with the selected hyperparameters on the test set.</p><div class="scroll"><table><tr><th>Run</th><th>Seed</th><th>RMSE</th><th>MAPE %</th><th>SMAPE %</th><th>MASE</th><th>DA %</th><th>Iter.</th></tr>${r.runs.map((u, i) => `<tr><td>${i + 1}${u === r.best ? ' ★' : ''}</td><td>${u.seed}</td>${MET.map(M => `<td>${esc(mval(M, (M.pct ? 100 : 1) * u[M.k]))}</td>`).join('')}<td>${u.iters}</td></tr>`).join('')}</table></div>` : ''}</div></div></details>`;
+  }).join('');
+}
+$('legend').addEventListener('change', e => { const k = e.target.dataset.k; if (!k) return; e.target.checked ? hidden.delete(k) : hidden.add(k); drawForecast(); });
+function forecastCsv() {
+  const R = RESULTS, ms = R.models.filter(r => r.best), n = R.series.length, L = [];
+  L.push(['observation', 'date', 'actual', ...ms.map(r => r.name)].map(q).join(','));
+  for (let i = 0; i < R.ntest; i++) { const t = n - R.ntest + i; L.push([t + 1, q(R.dates[t] || ''), R.series[t], ...ms.map(r => r.best.test[i])].join(',')); }
+  L.push(['next', '', '', ...ms.map(r => r.best.next)].join(','));
+  return L.join('\n');
+}
+function csv() {
+  const R = RESULTS, L = [], F = ['mean', 'median', 'sd', 'iqr', 'min', 'max'], ret = isRet();
+  L.push(`# Series,${q(R.name)},covariate,${q(R.covName || 'none')},n,${R.series.length},validation,${R.nval},test,${R.ntest},seed,${R.seed}`);
+  L.push('', '# Summary (MAPE, SMAPE and DA in %)', ['method', 'hyperparameters', ...MET.flatMap(M => F.map(f => M.k + '_' + f)), 'next_value', ...(ret ? ['implied_next_price'] : [])].join(','));
+  for (const r of R.models) if (r.st) L.push([r.name, q(r.arch), ...MET.flatMap(M => F.map(f => r.st[M.k] ? r.st[M.k][f] : '')), r.best.next, ...(ret ? [implied(r.best.next)] : [])].join(','));
+  L.push('', '# Test-set forecasts (best run of each method)', forecastCsv());
+  L.push('', '# Final runs', 'method,run,seed,rmse,mape_pct,smape_pct,mase,da_pct,iterations,train_mse');
+  for (const r of R.models) if (r.runs) r.runs.forEach((u, i) => L.push([r.name, i + 1, u.seed, u.rmse, 100 * u.mape, 100 * u.smape, u.mase, 100 * u.da, u.iters, u.mse].join(',')));
+  L.push('', '# Hyperparameter search (validation RMSE)', 'method,clusters,lags,size,mean_rmse,sd_rmse');
+  for (const r of R.models) for (const b of r.B) L.push([r.name, b.cfg.c, b.cfg.p ?? 'PACF', b.cfg.h, b.mean, b.sd].join(','));
+  L.push('', '# Settings', 'method,' + COLS.map(c => c[0]).join(','));
+  for (const r of R.models) L.push([r.name, ...COLS.map(c => R.settings[r.k][c[0]])].join(','));
+  return L.join('\n');
+}
+$('dl').onclick = () => RESULTS && save(csv(), 'fts_results_' + RESULTS.name + '.csv');
+$('dlF').onclick = () => RESULTS && save(forecastCsv(), 'fts_forecasts_' + RESULTS.name + '.csv');
+$('cp').onclick = async () => {
+  if (!RESULTS) return; const t = csv(), box = $('copyBox');
+  try { await navigator.clipboard.writeText(t); $('cp').textContent = 'Copied'; setTimeout(() => $('cp').textContent = 'Copy results as CSV', 1500); }
+  catch (e) { box.style.display = 'block'; box.value = t; box.select(); }
+};
+
+preset('quick');
+document.querySelector('[data-src=paper]').click();
+$('pp-ser').value = '2023-09-07';
+$('pp-go').click();
+}
+</script>
+</body>
+</html>
