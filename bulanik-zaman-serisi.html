@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bulanık Zaman Serisi Öngörü Uygulaması</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root{--dk:#0B3C49;--ac:#1B7F79;--am:#E8A33D;--tint:#EAF2F1;--bg:#F7F9F8;--tx:#1F2A30;--mut:#4F6F6D;--bd:#C9DBD9;--err:#B3412A}
+*{box-sizing:border-box}
+body{margin:0;font-family:Calibri,"Segoe UI",Arial,sans-serif;color:var(--tx);background:var(--bg);font-size:15px}
+header{background:var(--dk);color:#F2F7F6;padding:14px 22px;display:flex;align-items:baseline;gap:16px;flex-wrap:wrap}
+header h1{margin:0;font-family:Cambria,Georgia,serif;font-size:22px}
+header span{color:#BFD8D5;font-size:14px}
+.wrap{display:grid;grid-template-columns:340px 1fr;gap:16px;padding:16px}
+@media(max-width:900px){.wrap{grid-template-columns:1fr}}
+.panel{background:#fff;border:1px solid var(--bd);border-radius:10px;padding:14px 16px;margin-bottom:14px}
+.panel h2{font-family:Cambria,Georgia,serif;font-size:17px;color:var(--dk);margin:0 0 10px}
+label{display:block;font-size:13px;color:var(--mut);margin:8px 0 3px}
+input,select,textarea{width:100%;padding:6px 8px;border:1px solid var(--bd);border-radius:6px;font:inherit;font-size:14px;background:#fff;color:var(--tx)}
+textarea{height:90px;font-family:Consolas,monospace;font-size:12.5px}
+.row{display:flex;gap:8px}.row>div{flex:1}
+button{background:var(--ac);color:#fff;border:0;border-radius:6px;padding:8px 14px;font:inherit;font-weight:600;cursor:pointer}
+button.sec{background:var(--tint);color:var(--dk)}
+button:disabled{opacity:.5;cursor:default}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.seg{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}
+.seg button{background:var(--tint);color:var(--dk);font-weight:500;padding:6px 10px}
+.seg button.on{background:var(--ac);color:#fff}
+.hint{font-size:12.5px;color:var(--mut);margin:6px 0 0}
+.msg{padding:8px 10px;border-radius:6px;margin-top:8px;font-size:13.5px}
+.msg.err{background:#FBE9E5;color:var(--err)}.msg.ok{background:var(--tint);color:var(--dk)}.msg.warn{background:#FDF3E2;color:#7A5212}
+.tabs{display:flex;gap:4px;border-bottom:2px solid var(--bd);margin-bottom:12px;flex-wrap:wrap}
+.tabs button{background:none;color:var(--mut);border-radius:6px 6px 0 0;padding:8px 14px}
+.tabs button.on{background:var(--ac);color:#fff}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px}
+.stat{background:var(--tint);border-radius:8px;padding:10px 12px}
+.stat b{display:block;font-family:Cambria,Georgia,serif;font-size:24px;color:var(--ac)}
+.stat small{color:var(--mut)}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th{background:var(--ac);color:#fff;padding:6px 8px;position:sticky;top:0}
+td{border:1px solid var(--bd);padding:4px 8px;text-align:center}
+tr.test td{background:#FDF6EA}
+.tblwrap{max-height:460px;overflow:auto;border:1px solid var(--bd);border-radius:6px}
+.steps h3{font-family:Cambria,Georgia,serif;color:var(--dk);font-size:16px;margin:16px 0 6px}
+.mono{font-family:Consolas,monospace;font-size:13px;background:var(--tint);padding:8px 10px;border-radius:6px;white-space:pre-wrap;word-break:break-word}
+.chartbox{position:relative;height:380px}
+.hidden{display:none}
+details summary{cursor:pointer;color:var(--ac);font-weight:600;margin-top:8px}
+</style>
+</head>
+<body>
+<header><h1>Bulanık Zaman Serisi Öngörü Uygulaması</h1><span>SC · C96 · Huarng (2001) · Yu (2004) · Huarng (2006) — Hesaplamalı Zeka dersi</span></header>
+<div class="wrap">
+<div>
+  <div class="panel">
+    <h2>1. Veri</h2>
+    <div class="seg" id="srcSeg">
+      <button data-src="yahoo" class="on">Yahoo Finance</button>
+      <button data-src="csv">CSV / yapıştır</button>
+      <button data-src="ornek">Alıştırma serileri</button>
+    </div>
+    <div id="src-yahoo">
+      <label>Hazır semboller</label>
+      <select id="symPreset">
+        <option value="XU100.IS">BIST 100 (XU100.IS)</option>
+        <option value="THYAO.IS">Türk Hava Yolları (THYAO.IS)</option>
+        <option value="GARAN.IS">Garanti BBVA (GARAN.IS)</option>
+        <option value="ASELS.IS">Aselsan (ASELS.IS)</option>
+        <option value="USDTRY=X">USD/TRY (USDTRY=X)</option>
+        <option value="EURTRY=X">EUR/TRY (EURTRY=X)</option>
+        <option value="GC=F">Altın vadeli (GC=F)</option>
+        <option value="^GSPC" selected>S&amp;P 500 (^GSPC)</option>
+        <option value="^IXIC">Nasdaq (^IXIC)</option>
+        <option value="AAPL">Apple (AAPL)</option>
+        <option value="BTC-USD">Bitcoin (BTC-USD)</option>
+      </select>
+      <label>veya sembol yazın (Yahoo Finance kodu)</label>
+      <input id="symCustom" placeholder="örn. AKBNK.IS, MSFT">
+      <div class="row">
+        <div><label>Başlangıç</label><input type="date" id="dStart"></div>
+        <div><label>Bitiş</label><input type="date" id="dEnd"></div>
+      </div>
+      <div class="row">
+        <div><label>Frekans</label><select id="freq"><option value="1d">Günlük</option><option value="1wk">Haftalık</option><option value="1mo">Aylık</option></select></div>
+        <div><label>Fiyat</label><select id="priceField"><option value="close">Kapanış</option><option value="adjclose">Düzeltilmiş kapanış</option><option value="open">Açılış</option></select></div>
+      </div>
+      <div class="btns"><button id="btnYahoo">Veriyi indir</button></div>
+      <details><summary>Veri sunucusu ayarı</summary>
+        <label>Apps Script web uygulaması adresi</label>
+        <input id="proxyUrl" placeholder="https://script.google.com/macros/s/.../exec">
+        <p class="hint">Yahoo Finance verisi bu Google Apps Script aracısı üzerinden indirilir. Adres bu tarayıcıda hatırlanır.</p>
+      </details>
+    </div>
+    <div id="src-csv" class="hidden">
+      <label>CSV dosyası (Tarih, Değer veya Yahoo'dan indirilmiş CSV)</label>
+      <input type="file" id="csvFile" accept=".csv,.txt">
+      <label>veya değerleri yapıştırın (her satıra bir değer ya da "tarih;değer")</label>
+      <textarea id="pasteBox" placeholder="34&#10;27&#10;45"></textarea>
+      <div class="btns"><button id="btnPaste">Yapıştırılanı yükle</button></div>
+    </div>
+    <div id="src-ornek" class="hidden">
+      <label>Çözümlü alıştırmalardaki seriler (ayarlar otomatik doldurulur)</label>
+      <select id="exSel">
+        <option value="a1">Alıştırma 1 — Huarng (2001), seri 52…112</option>
+        <option value="a3">Alıştırma 3 — Song &amp; Chissom, seri 34…55</option>
+        <option value="a4">Alıştırma 4 — Chen (1996), aynı seri</option>
+        <option value="a5">Alıştırma 5 — Yu (2004), seri 128…163</option>
+        <option value="a6">Alıştırma 6 — Huarng (2006), seri 200…236</option>
+      </select>
+      <div class="btns"><button id="btnEx">Seriyi yükle</button></div>
+    </div>
+    <div id="dataMsg"></div>
+  </div>
+
+  <div class="panel">
+    <h2>2. Çözümlenecek seri</h2>
+    <select id="transform">
+      <option value="level">Orijinal seri (Xₜ)</option>
+      <option value="diff">İlk farklar (Xₜ − Xₜ₋₁)</option>
+      <option value="ret">Basit getiri, % (100·(Xₜ − Xₜ₋₁)/Xₜ₋₁)</option>
+      <option value="logret">Logaritmik getiri, % (100·ln(Xₜ/Xₜ₋₁))</option>
+      <option value="vol">Volatilite: hareketli std. sapma (log getiri, %)</option>
+      <option value="absret">Volatilite: mutlak log getiri (%)</option>
+      <option value="sqret">Volatilite: kare log getiri</option>
+    </select>
+    <div id="volBox" class="hidden"><label>Hareketli pencere uzunluğu (w)</label><input type="number" id="volW" value="20" min="2"></div>
+    <label>Kaydırma sabiti (c)</label>
+    <div class="row">
+      <div><select id="shiftMode"><option value="auto">Otomatik</option><option value="manual">Kendi değerim</option><option value="off">Kullanma</option></select></div>
+      <div><input id="shiftVal" placeholder="c" disabled></div>
+    </div>
+    <p class="hint">Seriye c eklenerek tüm değerler sıfırdan büyük yapılır; çözüm bu seride yapılır ve nihai öngörü c çıkarılarak bulunur. İlk farklar ve getirilerde gereklidir (H06'daki nispi farklar ve HMYO'daki bölme için).</p>
+    <div id="shiftInfo"></div>
+    <label>Test kümesi uzunluğu (son gözlemler)</label>
+    <input type="number" id="ntest" value="20" min="0">
+    <p class="hint">0 girilirse tüm seri eğitim kümesidir (alıştırmalardaki gibi).</p>
+  </div>
+
+  <div class="panel">
+    <h2>3. Yöntem</h2>
+    <select id="method">
+      <option value="SC">Song ve Chissom (SC)</option>
+      <option value="C96" selected>Chen (1996) — C96</option>
+      <option value="H01">Huarng (2001) aralık uzunluğu + C96</option>
+      <option value="Y04">Yu (2004) trend ağırlıklı — Y04</option>
+      <option value="H06">Huarng (2006) orana dayalı — H06</option>
+    </select>
+    <div id="pEqual">
+      <label>Aralık sayısı (k)</label><input type="number" id="kInt" value="7" min="2" max="200">
+      <div class="row">
+        <div><label>D₁ (alt genişletme)</label><input id="d1" placeholder="otomatik"></div>
+        <div><label>D₂ (üst genişletme)</label><input id="d2" placeholder="otomatik"></div>
+      </div>
+      <p class="hint">U = [Dmin − D₁, Dmax + D₂]. Boş bırakılırsa D₁ = D₂ = aralığın %5'i alınır.</p>
+    </div>
+    <div id="pH01" class="hidden">
+      <label>Aralık uzunluğu yaklaşımı</label>
+      <select id="h01type"><option value="dist">Dağılıma dayalı</option><option value="avg">Ortalamaya dayalı</option></select>
+    </div>
+    <div id="pH06" class="hidden">
+      <label>Örneklem yüzdesi α (%)</label><input type="number" id="alpha" value="50" min="1" max="100">
+      <label>salt (evrensel kümenin alt sınırı)</label><input id="salt" placeholder="otomatik">
+      <p class="hint">H06 pozitif değerli seri ister; ilk fark ve getirilerde kaydırma sabiti bunu sağlar.</p>
+    </div>
+    <div class="btns"><button id="btnRun" disabled>Çözümle</button><button id="btnAll" class="sec" disabled>Tüm yöntemleri karşılaştır</button></div>
+    <div id="runMsg"></div>
+  </div>
+</div>
+
+<div>
+  <div class="panel">
+    <div class="tabs" id="tabs">
+      <button data-tab="t-graf" class="on">Grafik</button>
+      <button data-tab="t-ong">Öngörüler</button>
+      <button data-tab="t-adim">Çözüm adımları</button>
+      <button data-tab="t-kar">Karşılaştırma</button>
+      <button data-tab="t-veri">Veri</button>
+    </div>
+    <div id="t-graf">
+      <div class="stats" id="stats"><div class="stat"><small>Başlamak için veri yükleyip "Çözümle"ye basın.</small></div></div>
+      <div class="chartbox"><canvas id="chart"></canvas></div>
+    </div>
+    <div id="t-ong" class="hidden">
+      <div class="btns" style="margin:0 0 10px"><button class="sec" id="btnCsvOut">Öngörüleri CSV indir</button></div>
+      <div class="tblwrap" id="fcTable"></div>
+    </div>
+    <div id="t-adim" class="hidden steps" id2="steps"><div id="steps"><p class="hint">Çözümleme yapıldığında adımlar burada görünür.</p></div></div>
+    <div id="t-kar" class="hidden"><div id="cmp"><p class="hint">"Tüm yöntemleri karşılaştır" düğmesine basın.</p></div></div>
+    <div id="t-veri" class="hidden"><div class="tblwrap" id="dataTable"></div></div>
+  </div>
+</div>
+</div>
+
+<script id="core">
+/* ================= Bulanık zaman serisi çekirdeği ================= */
+const BZS = (() => {
+  const r6 = v => Math.round(v * 1e6) / 1e6;
+  const mean = a => a.reduce((s, v) => s + v, 0) / a.length;
+
+  // Huarng baz tablosu (genelleştirilmiş): 0.1–1 → 0.1, 1.1–10 → 1, 11–100 → 10 ...
+  function huarngBase(v) { return Math.pow(10, Math.ceil(Math.log10(v) - 1e-12) - 1); }
+
+  function equalBounds(train, k, D1, D2) {
+    const mn = Math.min(...train), mx = Math.max(...train), rg = mx - mn || Math.abs(mx) || 1;
+    if (D1 === null || isNaN(D1)) D1 = 0.05 * rg;
+    if (D2 === null || isNaN(D2)) D2 = 0.05 * rg;
+    const lo = mn - D1, hi = mx + D2, L = (hi - lo) / k, b = [];
+    for (let j = 0; j <= k; j++) b.push(lo + j * L);
+    return { bounds: b, info: { D1, D2, lo, hi, L, k } };
+  }
+
+  function huarng01Length(train, type) {
+    const d = []; for (let t = 1; t < train.length; t++) d.push(Math.abs(train[t] - train[t - 1]));
+    const m = mean(d); let L, base, detail = [];
+    if (type === 'avg') {
+      const half = m / 2; base = huarngBase(half); L = Math.max(base, Math.round(half / base) * base);
+      detail.push(`Mutlak farkların ortalaması = ${r6(m)}; yarısı = ${r6(half)}; baz = ${base}; L = ${r6(L)}`);
+    } else {
+      base = huarngBase(m); const need = d.length / 2; const mxd = Math.max(...d); L = base;
+      detail.push(`Mutlak farkların ortalaması = ${r6(m)}; baz = ${base}; koşul: L'den büyük fark sayısı > ${need}`);
+      for (let c = base; c <= mxd + 1e-12; c += base) {
+        const cnt = d.filter(v => v > c + 1e-12).length;
+        detail.push(`L = ${r6(c)}: ${cnt} fark ${cnt > need ? '✓' : '✗'}`);
+        if (cnt > need) L = c; else break;
+        if (detail.length > 60) break;
+      }
+      detail.push(`Seçilen (koşulu sağlayan en büyük) L = ${r6(L)}`);
+    }
+    return { L, base, mean: m, diffs: d, detail };
+  }
+
+  function lengthBounds(train, L) {
+    const mn = Math.min(...train), mx = Math.max(...train);
+    let lo = Math.floor(mn / L + 1e-9) * L, hi = Math.ceil(mx / L - 1e-9) * L;
+    if (hi <= lo) hi = lo + L;
+    const k = Math.round((hi - lo) / L);
+    if (k > 400) throw new Error(`Aralık uzunluğu (${r6(L)}) çok küçük: ${k} aralık oluşuyor. Seriyi veya yöntemi değiştirin.`);
+    const b = []; for (let j = 0; j <= k; j++) b.push(lo + j * L);
+    return { bounds: b, info: { lo, hi, L, k } };
+  }
+
+  function huarng06Bounds(train, alphaPct, saltIn) {
+    if (train.some(v => v <= 0)) throw new Error('H06 yalnızca pozitif değerli serilere uygulanabilir. Seride sıfır veya negatif değer var: kaydırma sabitini açın.');
+    const r = []; for (let t = 1; t < train.length; t++) r.push(Math.abs(train[t] - train[t - 1]) / train[t - 1]);
+    const pos = r.filter(v => v > 0); if (!pos.length) throw new Error('Seride değişim yok.');
+    const base = Math.pow(10, Math.floor(Math.log10(Math.min(...pos)) + 1e-12));
+    const sorted = [...r].sort((a, b) => a - b), a = alphaPct / 100; let ratio = base, guard = 0;
+    while (sorted.filter(v => v <= ratio + 1e-12).length / r.length < a - 1e-12 && guard < 1e6) { ratio = r6(ratio + base); guard++; }
+    const mn = Math.min(...train), mx = Math.max(...train);
+    let salt = saltIn;
+    if (salt === null || isNaN(salt)) { const dg = Math.floor(Math.log10(mn)) + 1; const p = Math.pow(10, Math.max(dg - 3, -6)); salt = Math.floor(mn / p) * p; }
+    if (salt > mn) throw new Error(`salt (${salt}) serinin en küçük değerinden (${mn}) büyük olamaz.`);
+    const b = [salt]; while (b[b.length - 1] < mx) { b.push(salt * Math.pow(1 + ratio, b.length)); if (b.length > 401) throw new Error('Oran çok küçük: 400\'den fazla aralık oluşuyor.'); }
+    const cum = []; for (let c = base, i = 0; i < 400; c = r6(c + base), i++) { const f = sorted.filter(v => v <= c + 1e-12).length / r.length; cum.push([r6(c), f]); if (c >= ratio) break; }
+    return { bounds: b, info: { base, ratio, salt, k: b.length - 1, rel: r, cum, lo: salt, hi: b[b.length - 1] } };
+  }
+
+  function fuzzify(v, b) { const k = b.length - 1; if (v <= b[0]) return 0; if (v >= b[k]) return k - 1;
+    for (let j = 0; j < k; j++) if (v >= b[j] && v < b[j + 1]) return j; return k - 1; }
+
+  function memb(i, k) { const a = new Array(k).fill(0); a[i] = 1; if (i > 0) a[i - 1] = .5; if (i < k - 1) a[i + 1] = .5; return a; }
+
+  // Model kurma: eğitim kümesinin bulanık serisinden
+  function buildModel(kind, f, k, mids) {
+    const flr = []; for (let t = 1; t < f.length; t++) flr.push([f[t - 1], f[t]]);
+    if (kind === 'SC') {
+      const R = Array.from({ length: k }, () => new Array(k).fill(0));
+      for (const [i, j] of flr) { const a = memb(i, k), c = memb(j, k);
+        for (let p = 0; p < k; p++) for (let q = 0; q < k; q++) R[p][q] = Math.max(R[p][q], Math.min(a[p], c[q])); }
+      const cache = {};
+      const fc = i => { if (cache[i]) return cache[i]; const a = memb(i, k), v = new Array(k).fill(0);
+        for (let q = 0; q < k; q++) { let m = 0; for (let p = 0; p < k; p++) m = Math.max(m, Math.min(a[p], R[p][q])); v[q] = m; }
+        const mx = Math.max(...v); let val, rule;
+        if (mx === 0) { val = mids[i]; rule = 'ilişki yok → kendi orta noktası'; }
+        else { const idx = v.map((x, q) => x === mx ? q : -1).filter(q => q >= 0);
+          if (idx.length === 1) { val = mids[idx[0]]; rule = 'tek maksimum'; }
+          else if (idx[idx.length - 1] - idx[0] === idx.length - 1) { val = mean(idx.map(q => mids[q])); rule = 'ardışık maksimumlar'; }
+          else { const s = v.reduce((x, y) => x + y, 0); val = v.reduce((acc, w, q) => acc + w / s * mids[q], 0); rule = 'ardışık olmayan maksimumlar (ağırlıklı)'; } }
+        return (cache[i] = { val, fuzzy: '(' + v.join(', ') + ')', rule }); };
+      return { flr, R, forecast: fc };
+    }
+    if (kind === 'Y04') {
+      const G = {}; for (const [i, j] of flr) (G[i] = G[i] || []).push(j);
+      const fc = i => { const g = G[i]; if (!g) return { val: mids[i], fuzzy: '#', rule: 'grup yok → kendi orta noktası' };
+        let s = 0, w = 0; g.forEach((j, n) => { s += (n + 1) * mids[j]; w += n + 1; });
+        return { val: s / w, fuzzy: g.map(j => 'A' + (j + 1)).join(', '), rule: 'ağırlıklar 1…' + g.length }; };
+      return { flr, groups: G, forecast: fc };
+    }
+    // C96 (H01 ve H06 de bu kuralları kullanır)
+    const G = {}; for (const [i, j] of flr) { G[i] = G[i] || []; if (!G[i].includes(j)) G[i].push(j); }
+    const fc = i => { const g = G[i]; if (!g) return { val: mids[i], fuzzy: '#', rule: 'grup yok → kendi orta noktası' };
+      return { val: mean(g.map(j => mids[j])), fuzzy: g.map(j => 'A' + (j + 1)).join(', '), rule: g.length > 1 ? 'orta noktaların ortalaması' : 'tek küme' }; };
+    return { flr, groups: G, forecast: fc };
+  }
+
+  function metrics(a, f) {
+    if (!a.length) return { rmse: NaN, mape: NaN, mapeOk: false };
+    let se = 0, ape = 0, n2 = 0; for (let i = 0; i < a.length; i++) { se += (a[i] - f[i]) ** 2; if (Math.abs(a[i]) > 1e-12) { ape += Math.abs((a[i] - f[i]) / a[i]); n2++; } }
+    return { rmse: Math.sqrt(se / a.length), mape: n2 ? 100 * ape / n2 : NaN, mapeOk: n2 === a.length };
+  }
+
+  // Ana çözümleme
+  function run(x, ntest, method, p) {
+    const n = x.length; ntest = Math.max(0, Math.min(ntest | 0, n - 3)); const ntr = n - ntest;
+    const train = x.slice(0, ntr); if (train.length < 3) throw new Error('Eğitim kümesi en az 3 gözlem içermelidir.');
+    let U, extra = {};
+    if (method === 'H01') { const h = huarng01Length(train, p.h01type); U = lengthBounds(train, h.L); extra.h01 = h; }
+    else if (method === 'H06') { U = huarng06Bounds(train, p.alpha, p.salt); }
+    else { const k = Math.max(2, Math.min(200, p.k | 0)); U = equalBounds(train, k, p.D1, p.D2); }
+    const b = U.bounds, k = b.length - 1, mids = []; for (let j = 0; j < k; j++) mids.push((b[j] + b[j + 1]) / 2);
+    const f = x.map(v => fuzzify(v, b));
+    const kind = method === 'SC' ? 'SC' : method === 'Y04' ? 'Y04' : 'C96';
+    const M = buildModel(kind, f.slice(0, ntr), k, mids);
+    const rows = [];
+    for (let t = 1; t < n; t++) { const o = M.forecast(f[t - 1]); rows.push({ t, prev: f[t - 1], fuzzy: o.fuzzy, rule: o.rule, fc: o.val, act: x[t], set: t < ntr ? 'eğitim' : 'test' }); }
+    const next = M.forecast(f[n - 1]);
+    const tr = rows.filter(r => r.set === 'eğitim'), te = rows.filter(r => r.set === 'test');
+    return { method, kind, bounds: b, mids, k, f, info: U.info, extra, model: M, rows, next, ntr, ntest,
+      mTrain: metrics(tr.map(r => r.act), tr.map(r => r.fc)), mTest: metrics(te.map(r => r.act), te.map(r => r.fc)) };
+  }
+
+  // Dönüşümler
+  function transform(dates, v, type, w) {
+    const out = { d: [], v: [] }, need = ['ret', 'logret', 'vol', 'absret', 'sqret'].includes(type);
+    if (need && v.some(z => z <= 0)) throw new Error('Getiri ve volatilite için tüm değerler pozitif olmalıdır.');
+    if (type === 'level') return { d: dates.slice(), v: v.slice() };
+    const lr = []; for (let t = 1; t < v.length; t++) lr.push(100 * Math.log(v[t] / v[t - 1]));
+    for (let t = 1; t < v.length; t++) {
+      let y;
+      if (type === 'diff') y = v[t] - v[t - 1];
+      else if (type === 'ret') y = 100 * (v[t] - v[t - 1]) / v[t - 1];
+      else if (type === 'logret') y = lr[t - 1];
+      else if (type === 'absret') y = Math.abs(lr[t - 1]);
+      else if (type === 'sqret') y = lr[t - 1] ** 2;
+      else if (type === 'vol') { if (t < w) continue; const s = lr.slice(t - w, t), m = mean(s); y = Math.sqrt(s.reduce((a, z) => a + (z - m) ** 2, 0) / (w - 1)); }
+      out.d.push(dates[t]); out.v.push(y);
+    }
+    return out;
+  }
+  // Kaydırma: seriye c eklenir, çözüm kaydırılmış seride yapılır, öngörülerden c çıkarılır
+  function autoShift(x) { const mn = Math.min(...x); return mn > 0 ? 0 : Math.ceil(-mn + 1e-12) + 1; }
+  function runShifted(x, ntest, method, p, c) {
+    c = c || 0; const res = run(c ? x.map(v => v + c) : x, ntest, method, p); res.shift = c;
+    if (c) { res.rows.forEach(r => { r.fcS = r.fc; r.fc -= c; r.act -= c; }); res.next = { ...res.next, valS: res.next.val, val: res.next.val - c }; }
+    return res;
+  }
+  return { run, runShifted, autoShift, transform, huarngBase, fuzzify, metrics };
+})();
+if (typeof module !== 'undefined') module.exports = BZS;
+</script>
+
+<script>
+/* ================= Arayüz ================= */
+const $ = id => document.getElementById(id);
+const fmt = (v, d = 4) => (v === undefined || v === null || isNaN(v)) ? '—' : (Math.abs(v) >= 1000 ? v.toFixed(2) : +v.toFixed(d) + '');
+const DEFAULT_PROXY = 'https://script.google.com/macros/s/AKfycbxLT6WovzDv1jHANuUhM-NOxaSvvMxcQJi2TOMvUvtqgpAtYQ7AG_VUd3aVJH5HsfdmuQ/exec'; // Apps Script yayınladıktan sonra adresi buraya yazabilirsiniz
+let RAW = null, SER = null, LAST = null, chart = null;
+
+// --- kaynak seçimi
+document.querySelectorAll('#srcSeg button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#srcSeg button').forEach(x => x.classList.toggle('on', x === b));
+  ['yahoo', 'csv', 'ornek'].forEach(s => $('src-' + s).classList.toggle('hidden', s !== b.dataset.src));
+});
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+function showTab(id) { document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x.dataset.tab === id));
+  ['t-graf', 't-ong', 't-adim', 't-kar', 't-veri'].forEach(t => $(t).classList.toggle('hidden', t !== id)); }
+function msg(el, text, cls) { $(el).innerHTML = text ? `<div class="msg ${cls}">${text}</div>` : ''; }
+
+// --- tarihler ve proxy
+const today = new Date(), yearAgo = new Date(today.getTime() - 365 * 864e5);
+$('dEnd').value = today.toISOString().slice(0, 10); $('dStart').value = yearAgo.toISOString().slice(0, 10);
+try { $('proxyUrl').value = localStorage.getItem('bzsProxy') || DEFAULT_PROXY; } catch (e) { $('proxyUrl').value = DEFAULT_PROXY; }
+$('proxyUrl').onchange = () => { try { localStorage.setItem('bzsProxy', $('proxyUrl').value.trim()); } catch (e) {} };
+
+$('btnYahoo').onclick = async () => {
+  const proxy = $('proxyUrl').value.trim();
+  if (!proxy) { msg('dataMsg', 'Önce "Veri sunucusu ayarı" bölümüne Apps Script adresini girin. Bu sırada CSV yükleyebilir veya alıştırma serilerini kullanabilirsiniz.', 'err'); return; }
+  const sym = ($('symCustom').value.trim() || $('symPreset').value).toUpperCase();
+  const p1 = Math.floor(new Date($('dStart').value).getTime() / 1000), p2 = Math.floor(new Date($('dEnd').value).getTime() / 1000) + 86400;
+  if (!(p2 > p1)) { msg('dataMsg', 'Başlangıç tarihi bitişten önce olmalıdır.', 'err'); return; }
+  const url = `${proxy}?symbol=${encodeURIComponent(sym)}&p1=${p1}&p2=${p2}&interval=${$('freq').value}`;
+  msg('dataMsg', `${sym} indiriliyor…`, 'ok'); $('btnYahoo').disabled = true;
+  try {
+    const r = await fetch(url); const j = await r.json();
+    if (j.error) throw new Error(j.error);
+    const fld = $('priceField').value; const vals = j[fld] || j.close; const d = [], v = [];
+    j.dates.forEach((dt, i) => { if (vals[i] !== null && isFinite(vals[i])) { d.push(dt); v.push(+vals[i]); } });
+    if (v.length < 5) throw new Error('Seçilen aralıkta yeterli gözlem yok.');
+    setData(d, v, `${sym} · ${j.currency || ''} · ${{ close: 'kapanış', adjclose: 'düzeltilmiş kapanış', open: 'açılış' }[fld]}`);
+  } catch (e) { msg('dataMsg', 'Veri indirilemedi: ' + e.message + '. Sembolü ve tarihleri kontrol edin; sorun sürerse CSV yükleyin.', 'err'); }
+  finally { $('btnYahoo').disabled = false; }
+};
+
+// --- CSV / yapıştır
+function parseText(txt) {
+  const lines = txt.split(/\r?\n/).map(s => s.trim()).filter(Boolean); const d = [], v = [];
+  let header = null; const first = lines[0] ? lines[0].split(/[;,\t]/) : [];
+  if (first.some(c => isNaN(parseFloat(c.replace(',', '.'))) && /[a-zA-Z]/.test(c))) { header = first.map(c => c.trim().toLowerCase()); lines.shift(); }
+  let col = -1; if (header) { col = header.findIndex(h => h === 'adj close'); if (col < 0) col = header.findIndex(h => h === 'close' || h === 'kapanış' || h === 'kapanis' || h === 'value' || h === 'değer'); }
+  for (const ln of lines) {
+    let parts = ln.includes(';') ? ln.split(';') : ln.includes('\t') ? ln.split('\t') : (ln.split(',').length > 2 || header) ? ln.split(',') : [ln];
+    if (parts.length === 1 && /^-?\d+,\d+$/.test(ln)) parts = [ln];
+    const c = col >= 0 ? col : parts.length - 1; const val = parseFloat(String(parts[c]).replace(',', '.'));
+    if (!isFinite(val)) continue; v.push(val); d.push(parts.length > 1 && c !== 0 ? parts[0] : String(v.length));
+  }
+  return { d, v };
+}
+$('csvFile').onchange = e => { const f = e.target.files[0]; if (!f) return; const rd = new FileReader();
+  rd.onload = () => { const p = parseText(rd.result); if (p.v.length < 5) return msg('dataMsg', 'Dosyada en az 5 sayısal değer bulunamadı.', 'err'); setData(p.d, p.v, f.name); }; rd.readAsText(f); };
+$('btnPaste').onclick = () => { const p = parseText($('pasteBox').value); if (p.v.length < 5) return msg('dataMsg', 'En az 5 sayısal değer girin.', 'err'); setData(p.d, p.v, 'Yapıştırılan veri'); };
+
+// --- alıştırma serileri
+const EX = {
+  a1: { v: [52, 68, 61, 85, 97, 80, 104, 112], m: 'H01', set: { h01type: 'dist' } },
+  a3: { v: [34, 27, 45, 52, 41, 38, 55], m: 'SC', set: { kInt: 4, d1: 7, d2: 5 } },
+  a4: { v: [34, 27, 45, 52, 41, 38, 55], m: 'C96', set: { kInt: 4, d1: 7, d2: 5 } },
+  a5: { v: [128, 135, 142, 126, 133, 147, 158, 152, 171, 163], m: 'Y04', set: { kInt: 4, d1: 26, d2: 9 } },
+  a6: { v: [200, 212, 205, 221, 230, 224, 241, 236], m: 'H06', set: { alpha: 50, salt: 195 } }
+};
+$('btnEx').onclick = () => { const e = EX[$('exSel').value];
+  setData(e.v.map((_, i) => String(i + 1)), e.v, 'Alıştırma serisi');
+  $('transform').value = 'level'; $('ntest').value = 0; $('method').value = e.m;
+  ['kInt', 'd1', 'd2', 'alpha', 'salt'].forEach(id => { if (e.set[id] !== undefined) $(id).value = e.set[id]; });
+  if (e.set.h01type) $('h01type').value = e.set.h01type;
+  onMethod(); onTransform(); runOne(); };
+
+function resetScaleParams() { ['d1', 'd2', 'salt', 'shiftVal'].forEach(id => $(id).value = ''); $('shiftInfo').innerHTML = ''; }
+function setData(d, v, label) {
+  RAW = { d, v, label }; resetScaleParams(); $('kInt').value = 7; $('ntest').value = v.length >= 60 ? 20 : 0; $('btnRun').disabled = false; $('btnAll').disabled = false;
+  msg('dataMsg', `${label}: ${v.length} gözlem yüklendi (${d[0]} – ${d[d.length - 1]}).`, 'ok');
+  $('dataTable').innerHTML = '<table><tr><th>#</th><th>Tarih</th><th>Değer</th></tr>' + v.map((x, i) => `<tr><td>${i + 1}</td><td>${d[i]}</td><td>${fmt(x)}</td></tr>`).join('') + '</table>';
+}
+
+// --- parametre görünürlüğü
+function onMethod() { const m = $('method').value;
+  $('pEqual').classList.toggle('hidden', !['SC', 'C96', 'Y04'].includes(m));
+  $('pH01').classList.toggle('hidden', m !== 'H01'); $('pH06').classList.toggle('hidden', m !== 'H06'); }
+function onTransform() { $('volBox').classList.toggle('hidden', $('transform').value !== 'vol'); }
+$('method').onchange = onMethod; $('transform').onchange = () => { onTransform(); resetScaleParams(); };
+
+function params() { const num = id => { const s = $(id).value.trim().replace(',', '.'); return s === '' ? null : parseFloat(s); };
+  return { k: +$('kInt').value, D1: num('d1'), D2: num('d2'), h01type: $('h01type').value, alpha: +$('alpha').value, salt: num('salt') }; }
+
+function series() { const T = $('transform').value; const s = BZS.transform(RAW.d, RAW.v, T, Math.max(2, +$('volW').value || 20));
+  if (s.v.length < 5) throw new Error('Dönüşümden sonra yeterli gözlem kalmadı.'); return { ...s, T }; }
+
+$('shiftMode').onchange = () => { $('shiftVal').disabled = $('shiftMode').value !== 'manual'; };
+function shiftConst(v) {
+  const m = $('shiftMode').value, auto = BZS.autoShift(v);
+  if (m === 'off') return 0;
+  if (m === 'manual') { const c = parseFloat($('shiftVal').value.replace(',', '.'));
+    if (!isFinite(c)) throw new Error('Kaydırma sabiti için bir sayı girin.');
+    if (Math.min(...v) + c <= 0) throw new Error(`c = ${c} yetersiz: serinin en küçük değeri ${fmt(Math.min(...v))}; c > ${fmt(-Math.min(...v))} olmalı.`);
+    return c; }
+  return auto;
+}
+const MNAME = { SC: 'Song ve Chissom', C96: 'Chen (1996)', H01: 'Huarng (2001) + C96', Y04: 'Yu (2004)', H06: 'Huarng (2006)' };
+
+$('btnRun').onclick = () => runOne();
+function runOne() {
+  try { SER = series(); const c = shiftConst(SER.v); const res = BZS.runShifted(SER.v, +$('ntest').value, $('method').value, params(), c); LAST = res;
+    $('shiftInfo').innerHTML = c ? `<div class="msg ok">c = ${fmt(c)} eklendi: kaydırılmış seri ${fmt(Math.min(...SER.v) + c)} – ${fmt(Math.max(...SER.v) + c)} aralığında.</div>` : '';
+    const w = []; if (!res.mTrain.mapeOk || (res.ntest && !res.mTest.mapeOk)) w.push('Sıfır değerli gözlemler HMYO hesabından çıkarıldı.');
+    if (c) w.push('HMYO kaydırılmış seri (Xₜ + c) üzerinden hesaplanmıştır; HKOK kaydırmadan etkilenmez.');
+    else if (Math.min(...SER.v) <= 0) w.push('Seride sıfır/negatif değer var ve kaydırma kapalı: HMYO anlamsız olabilir.');
+    msg('runMsg', w.join(' '), w.length ? 'warn' : ''); renderAll(res); }
+  catch (e) { msg('runMsg', e.message, 'err'); }
+}
+
+function renderAll(res) {
+  const st = [`<div class="stat"><small>Yöntem</small><b style="font-size:18px">${MNAME[res.method]}</b></div>`,
+    `<div class="stat"><small>Aralık sayısı</small><b>${res.k}</b></div>`,
+    `<div class="stat"><small>HKOK (eğitim)</small><b>${fmt(res.mTrain.rmse)}</b></div>`,
+    `<div class="stat"><small>HMYO % (eğitim)${res.shift ? ', Xₜ + c' : ''}</small><b>${fmt(res.mTrain.mape, 2)}</b></div>`];
+  if (res.shift) st.splice(2, 0, `<div class="stat"><small>Kaydırma sabiti c</small><b>${fmt(res.shift)}</b></div>`);
+  if (res.ntest) st.push(`<div class="stat"><small>HKOK (test)</small><b>${fmt(res.mTest.rmse)}</b></div>`, `<div class="stat"><small>HMYO % (test)${res.shift ? ', Xₜ + c' : ''}</small><b>${fmt(res.mTest.mape, 2)}</b></div>`);
+  st.push(`<div class="stat"><small>Sonraki dönem öngörüsü</small><b>${fmt(res.next.val)}</b></div>`);
+  $('stats').innerHTML = st.join('');
+  drawChart(res);
+  $('fcTable').innerHTML = '<table><tr><th>t</th><th>Tarih</th><th>Gerçek</th><th>F(t−1)</th><th>Bulanık öngörü</th><th>Öngörü</th><th>Hata</th><th>Küme</th></tr>' +
+    res.rows.map(r => `<tr class="${r.set === 'test' ? 'test' : ''}"><td>${r.t + 1}</td><td>${SER.d[r.t]}</td><td>${fmt(r.act)}</td><td>A${r.prev + 1}</td><td>${r.fuzzy}</td><td>${fmt(r.fc)}</td><td>${fmt(r.act - r.fc)}</td><td>${r.set}</td></tr>`).join('') +
+    `<tr><td>${res.rows.length + 2}</td><td>sonraki</td><td>—</td><td>A${res.f[res.f.length - 1] + 1}</td><td>${res.next.fuzzy}</td><td><b>${fmt(res.next.val)}</b></td><td>—</td><td>öngörü</td></tr></table>`;
+  renderSteps(res);
+}
+
+function drawChart(res) {
+  const lab = SER.d, act = SER.v, fc = [null, ...res.rows.map(r => r.fc)];
+  if (chart) chart.destroy(); if (typeof Chart === 'undefined') return;
+  chart = new Chart($('chart'), { type: 'line', data: { labels: lab, datasets: [
+    { label: 'Gerçek', data: act, borderColor: '#0B3C49', borderWidth: 1.6, pointRadius: act.length > 60 ? 0 : 3, tension: 0 },
+    { label: 'Öngörü (' + res.method + ')', data: fc, borderColor: '#E8A33D', borderWidth: 1.6, borderDash: [5, 3], pointRadius: act.length > 60 ? 0 : 3, tension: 0 }] },
+    options: { maintainAspectRatio: false, animation: false, interaction: { mode: 'index', intersect: false },
+      plugins: { legend: { position: 'top' } }, scales: { x: { ticks: { maxTicksLimit: 10 } } } },
+    plugins: [{ id: 'split', afterDraw(c) { if (!res.ntest) return; const x = c.scales.x.getPixelForValue(res.ntr - 0.5), y = c.chartArea;
+      const g = c.ctx; g.save(); g.strokeStyle = '#1B7F79'; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(x, y.top); g.lineTo(x, y.bottom); g.stroke();
+      g.fillStyle = '#1B7F79'; g.font = '12px Calibri, Arial'; g.fillText('test →', x + 4, y.top + 12); g.restore(); } }] });
+}
+
+function renderSteps(res) {
+  const h = [], I = res.info, lim = 60;
+  const c = res.shift || 0;
+  if (c) h.push(`<h3>Adım 0. Kaydırma</h3><div class="mono">Seride sıfır/negatif değer olduğu için her gözleme c = ${fmt(c)} eklendi: Yₜ = Xₜ + c.\nAdım 1–4 Yₜ üzerinde yapılır; nihai öngörü X̂ₜ = Ŷₜ − c.</div>`);
+  h.push(`<h3>Adım 1. Evrensel küme ve aralıklar${c ? ' (Yₜ = Xₜ + c ölçeğinde)' : ''}</h3>`);
+  if (res.method === 'H01') h.push(`<div class="mono">${res.extra.h01.detail.join('\n')}\nU = [${fmt(I.lo)}, ${fmt(I.hi)}], k = ${I.k}</div>`);
+  else if (res.method === 'H06') h.push(`<div class="mono">En küçük nispi fark = ${fmt(Math.min(...I.rel.filter(v => v > 0)), 6)} → baz = ${I.base}\nKümülatif dağılım (aday oran: oran ≤ olan fark payı):\n${I.cum.slice(-6).map(([c, f]) => `  ${c}: ${(f * 100).toFixed(1)}%`).join('\n')}\nSeçilen oran = ${I.ratio}; salt = ${I.salt}; ustⱼ = (1 + oran)ʲ · salt; k = ${I.k}</div>`);
+  else h.push(`<div class="mono">U = [Dmin − D₁, Dmax + D₂] = [${fmt(I.lo)}, ${fmt(I.hi)}]  (D₁ = ${fmt(I.D1)}, D₂ = ${fmt(I.D2)})\nk = ${I.k}, aralık uzunluğu = ${fmt(I.L)}</div>`);
+  h.push('<div class="tblwrap" style="max-height:260px"><table><tr><th>Aralık</th><th>Alt</th><th>Üst</th><th>Orta nokta</th><th>Bulanık küme</th></tr>' +
+    res.mids.slice(0, 200).map((m, j) => `<tr><td>u${j + 1}</td><td>${fmt(res.bounds[j])}</td><td>${fmt(res.bounds[j + 1])}</td><td>${fmt(m)}</td><td>A${j + 1}</td></tr>`).join('') + '</table></div>');
+  h.push(`<h3>Adım 2. Bulanıklaştırılmış eğitim serisi</h3><div class="mono">${res.f.slice(0, res.ntr).slice(0, 200).map(i => 'A' + (i + 1)).join(', ')}${res.ntr > 200 ? ' …' : ''}</div>`);
+  const M = res.model;
+  h.push(`<h3>Adım 3. Bulanık mantık ilişkileri</h3><div class="mono">${M.flr.slice(0, lim).map(([i, j]) => `A${i + 1}→A${j + 1}`).join(', ')}${M.flr.length > lim ? ` … (toplam ${M.flr.length})` : ''}</div>`);
+  if (res.kind === 'SC') {
+    if (res.k <= 15) h.push(`<h3>Adım 4. Birleşik ilişki matrisi R = ∪ Rᵢ</h3><div class="tblwrap"><table><tr><th></th>${res.mids.map((_, q) => `<th>u${q + 1}</th>`).join('')}</tr>${M.R.map((row, p) => `<tr><td><b>u${p + 1}</b></td>${row.map(x => `<td>${x}</td>`).join('')}</tr>`).join('')}</table></div>`);
+    else h.push(`<h3>Adım 4. İlişki matrisi</h3><p class="hint">k = ${res.k} olduğu için ${res.k}×${res.k} R matrisi gösterilmiyor (en fazla 15).</p>`);
+    const states = [...new Set(res.f)].sort((a, b) => a - b);
+    h.push(`<h3>Adım 5. Max-min bileşke ve berraklaştırma</h3><div class="tblwrap" style="max-height:300px"><table><tr><th>F(t−1)</th><th>F(t−1) ∘ R</th><th>Kural</th><th>Öngörü${c ? ' Ŷ' : ''}</th>${c ? '<th>Nihai öngörü Ŷ − c</th>' : ''}</tr>${states.map(i => { const o = M.forecast(i); return `<tr><td>A${i + 1}</td><td>${o.fuzzy}</td><td>${o.rule}</td><td>${fmt(o.val)}</td>${c ? `<td>${fmt(o.val - c)}</td>` : ''}</tr>`; }).join('')}</table></div>`);
+  } else {
+    const keys = Object.keys(M.groups).map(Number).sort((a, b) => a - b);
+    h.push(`<h3>Adım 4. ${res.kind === 'Y04' ? 'Trend ağırlıklı gruplar (tekrarlar korunur, ağırlıklar 1, 2, …)' : 'Bulanık mantık grup ilişkileri'}</h3><div class="tblwrap" style="max-height:300px"><table><tr><th>Grup</th><th>İlişki</th><th>Berrak öngörü${c ? ' Ŷ' : ''}</th>${c ? '<th>Nihai öngörü Ŷ − c</th>' : ''}</tr>${keys.map((i, n) => `<tr><td>${n + 1}</td><td>A${i + 1} → ${M.groups[i].map(j => 'A' + (j + 1)).join(', ')}</td><td>${fmt(M.forecast(i).val)}</td>${c ? `<td>${fmt(M.forecast(i).val - c)}</td>` : ''}</tr>`).join('')}</table></div>`);
+    h.push('<p class="hint">Eğitimde sol tarafı hiç görülmemiş bir küme (Aⱼ → #) için öngörü Aⱼ\'nin kendi orta noktasıdır.</p>');
+  }
+  h.push(`<h3>Sonuç</h3><div class="mono">Eğitim: HKOK = ${fmt(res.mTrain.rmse)}, HMYO = ${fmt(res.mTrain.mape, 2)}%${res.ntest ? `\nTest (${res.ntest} gözlem): HKOK = ${fmt(res.mTest.rmse)}, HMYO = ${fmt(res.mTest.mape, 2)}%` : ''}\nSonraki dönem öngörüsü = ${c ? `${fmt(res.next.valS)} − ${fmt(c)} = ` : ''}${fmt(res.next.val)}</div>`);
+  $('steps').innerHTML = h.join('');
+}
+
+$('btnAll').onclick = () => {
+  try { SER = series(); const p = params(), nt = +$('ntest').value, c = shiftConst(SER.v); const rows = [];
+    for (const m of ['SC', 'C96', 'H01', 'Y04', 'H06']) {
+      try { const r = BZS.runShifted(SER.v, nt, m, p, c); rows.push(`<tr><td>${MNAME[m]}</td><td>${r.k}</td><td>${fmt(r.mTrain.rmse)}</td><td>${fmt(r.mTrain.mape, 2)}</td><td>${nt ? fmt(r.mTest.rmse) : '—'}</td><td>${nt ? fmt(r.mTest.mape, 2) : '—'}</td><td>${fmt(r.next.val)}</td></tr>`); }
+      catch (e) { rows.push(`<tr><td>${MNAME[m]}</td><td colspan="6">Uygulanamaz: ${e.message}</td></tr>`); } }
+    $('cmp').innerHTML = `<p class="hint">Seri: ${RAW.label} · ${$('transform').selectedOptions[0].text}. SC, C96 ve Y04 aynı k, D₁, D₂ ile; H01 ve H06 kendi aralık kurallarıyla çalıştırıldı.${c ? ` Kaydırma sabiti c = ${fmt(c)}; öngörüler c çıkarılarak verildi, HMYO Xₜ + c üzerinden.` : ''}</p><table><tr><th>Yöntem</th><th>k</th><th>HKOK eğitim</th><th>HMYO eğitim %</th><th>HKOK test</th><th>HMYO test %</th><th>Sonraki öngörü</th></tr>${rows.join('')}</table>`;
+    showTab('t-kar'); }
+  catch (e) { msg('runMsg', e.message, 'err'); }
+};
+
+$('btnCsvOut').onclick = () => { if (!LAST) return;
+  const lines = ['t;tarih;gercek;onceki_kume;bulanik_ongoru;ongoru;hata;kume'].concat(LAST.rows.map(r => [r.t + 1, SER.d[r.t], r.act, 'A' + (r.prev + 1), r.fuzzy, r.fc, r.act - r.fc, r.set].join(';')));
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + lines.join('\n')], { type: 'text/csv' }));
+  a.download = `ongoruler_${LAST.method}.csv`; a.click(); };
+onMethod(); onTransform();
+</script>
+</body>
+</html>
