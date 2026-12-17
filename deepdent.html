@@ -71,6 +71,17 @@ th{font-weight:600;color:var(--muted)}
 footer{font-size:14px;color:var(--muted)}
 @media(max-width:600px){.row3{grid-template-columns:repeat(2,minmax(0,1fr))}table{font-size:13px}}
 </style>
+<style id="yf-style">
+.yf{margin:12px 0;border:1px solid var(--line,#c9d3df);border-radius:10px;padding:8px 12px}
+.yf summary{cursor:pointer;font-weight:600}
+.yf .yf-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px 12px;margin-top:10px}
+.yf label{display:block;font-size:13px;margin:0 0 3px}
+.yf input,.yf select{width:100%;box-sizing:border-box;min-height:40px;padding:6px 8px;border:1px solid var(--line,#c9d3df);border-radius:7px;font:inherit;font-size:15px;background:var(--bg,#fff);color:inherit}
+.yf .yf-act{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.yf .yf-msg{font-size:14px}
+.yf .yf-err{color:#b3412a}
+.yf .yf-note{font-size:13px;opacity:.8;margin:8px 0 2px}
+</style>
 </head>
 <body>
 <header class="band"><div class="wrap">
@@ -89,6 +100,24 @@ footer{font-size:14px;color:var(--muted)}
   <label for="fileIn">…or upload a .csv / .txt file</label>
   <input id="fileIn" type="file" accept=".csv,.txt,.tsv">
   <div class="btns"><button type="button" data-example="airline">Example: airline passengers</button><button type="button" data-example="nlar">Example: simulated NLAR</button></div>
+  <details class="yf" id="yf-box">
+  <summary>…or download from Yahoo Finance</summary>
+  <div class="yf-grid">
+    <div><label for="yf-pre">Symbol</label><select id="yf-pre">
+      <option value="^GSPC">S&amp;P 500 (^GSPC)</option><option value="^IXIC">Nasdaq Composite (^IXIC)</option><option value="^DJI">Dow Jones (^DJI)</option>
+      <option value="^FTSE">FTSE 100 (^FTSE)</option><option value="^N225">Nikkei 225 (^N225)</option><option value="XU100.IS">BIST 100 (XU100.IS)</option>
+      <option value="BTC-USD">Bitcoin (BTC-USD)</option><option value="GC=F">Gold futures (GC=F)</option><option value="CL=F">Crude oil futures (CL=F)</option>
+      <option value="EURUSD=X">EUR/USD (EURUSD=X)</option><option value="USDTRY=X">USD/TRY (USDTRY=X)</option><option value="AAPL">Apple (AAPL)</option><option value="MSFT">Microsoft (MSFT)</option>
+    </select></div>
+    <div><label for="yf-sym">…or type a Yahoo symbol</label><input type="text" id="yf-sym" placeholder="e.g. THYAO.IS, NVDA"></div>
+    <div><label for="yf-start">Start date</label><input type="date" id="yf-start"></div>
+    <div><label for="yf-end">End date</label><input type="date" id="yf-end"></div>
+    <div><label for="yf-int">Frequency</label><select id="yf-int"><option value="1d">Daily</option><option value="1wk">Weekly</option><option value="1mo" selected>Monthly</option></select></div>
+    <div><label for="yf-fld">Price</label><select id="yf-fld"><option value="close">Close</option><option value="adjclose">Adjusted close</option><option value="open">Open</option></select></div>
+  </div>
+  <div class="yf-act"><button type="button" id="yf-go">Download series</button><span class="yf-msg" id="yf-msg" role="status"></span></div>
+  <p class="yf-note">Prices are fetched through the course's Google Apps Script relay; nothing you upload leaves your browser.</p>
+</details>
   <p class="muted" id="dataInfo">No numeric data yet.</p>
   <p class="muted" id="dataNote">Use a dot as the decimal separator, or a semicolon-separated file with decimal commas.</p>
 </section>
@@ -820,6 +849,31 @@ function wireData(onChange) {
   $('dlRuns').addEventListener('click', () => { if (!R) return; exportCSV('deepdent_repetitions.csv', [['run', 'seed', 'RMSE', 'MAPE', 'SMAPE', 'MASE', 'REIMAE', 'DA', 'iterations']].concat(R.fin.map((f, i) => [i + 1, f.seed, f.metrics.RMSE, f.metrics.MAPE, f.metrics.SMAPE, f.metrics.MASE, f.metrics.REIMAE, f.metrics.DA, f.iters])), $('dlStatus')); });
   $('dlGrid').addEventListener('click', () => { if (!R) return; exportCSV('deepdent_grid.csv', [['p', 'h', 'm', 'q', 'run', 'seed', 'val_RMSE', 'val_MAPE', 'val_SMAPE', 'parameters', 'iterations']].concat(R.rows.map(r => [r.p, r.h, r.m, r.q, r.r + 1, r.seed, r.RMSE, r.MAPE, r.SMAPE, r.nPar, r.iters])), $('dlStatus')); });
 }
+</script>
+<script id="yf-script">
+(function () {
+  var PROXY = 'https://script.google.com/macros/s/AKfycbxLT6WovzDv1jHANuUhM-NOxaSvvMxcQJi2TOMvUvtqgpAtYQ7AG_VUd3aVJH5HsfdmuQ/exec', q = function (id) { return document.getElementById(id); };
+  var end = new Date(), start = new Date(end.getTime() - 10 * 365.25 * 864e5);
+  q('yf-end').value = end.toISOString().slice(0, 10); q('yf-start').value = start.toISOString().slice(0, 10);
+  function say(t, err) { q('yf-msg').textContent = t; q('yf-msg').className = 'yf-msg' + (err ? ' yf-err' : ''); }
+  q('yf-go').addEventListener('click', function () {
+    var sym = (q('yf-sym').value.trim() || q('yf-pre').value).toUpperCase();
+    var p1 = Math.floor(new Date(q('yf-start').value).getTime() / 1000), p2 = Math.floor(new Date(q('yf-end').value).getTime() / 1000) + 86400;
+    if (!(p2 > p1)) { say('The start date must be before the end date.', true); return; }
+    var fld = q('yf-fld').value, url = PROXY + '?symbol=' + encodeURIComponent(sym) + '&p1=' + p1 + '&p2=' + p2 + '&interval=' + q('yf-int').value;
+    q('yf-go').disabled = true; say('Downloading ' + sym + '…');
+    fetch(url).then(function (r) { return r.json(); }).then(function (j) {
+      if (j.error) throw new Error(j.error);
+      var src = j[fld] || j.close, vals = [], dates = [];
+      for (var i = 0; i < j.dates.length; i++) { var v = src[i]; if (v !== null && v !== undefined && isFinite(v)) { vals.push(+(+v).toPrecision(10)); dates.push(j.dates[i]); } }
+      if (vals.length < 30) throw new Error('only ' + vals.length + ' observations in this range; widen the dates');
+      var label = sym + ' ' + ({ close: 'close', adjclose: 'adjusted close', open: 'open' })[fld] + ' (' + dates[0] + ' to ' + dates[dates.length - 1] + ')';
+      (function (vals, dates, label) { var t = document.getElementById('dataText'); t.value = vals.join('\n'); t.dispatchEvent(new Event('input', { bubbles: true })); document.getElementById('dataNote').textContent = 'Yahoo Finance data: ' + label + '.'; })(vals, dates, label);
+      say(vals.length + ' observations of ' + label + ' loaded.');
+    }).catch(function (e) { say('Could not download: ' + e.message + '. Check the symbol and dates, or load a CSV file.', true); })
+      .finally(function () { q('yf-go').disabled = false; });
+  });
+})();
 </script>
 </body>
 </html>
