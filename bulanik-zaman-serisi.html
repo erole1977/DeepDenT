@@ -130,7 +130,7 @@ details summary{cursor:pointer;color:var(--ac);font-weight:600;margin-top:8px}
       <div><select id="shiftMode"><option value="auto">Otomatik</option><option value="manual">Kendi değerim</option><option value="off">Kullanma</option></select></div>
       <div><input id="shiftVal" placeholder="c" disabled></div>
     </div>
-    <p class="hint">Seriye c eklenerek tüm değerler sıfırdan büyük yapılır; çözüm bu seride yapılır ve nihai öngörü c çıkarılarak bulunur. İlk farklar ve getirilerde gereklidir (H06'daki nispi farklar ve HMYO'daki bölme için).</p>
+    <p class="hint">Otomatik: c = |Dmin| + (Dmax − Dmin), yukarı yuvarlanmış. Seriye c eklenerek tüm değerler sıfırdan büyük yapılır; çözüm bu seride yapılır ve nihai öngörü c çıkarılarak bulunur. İlk farklar ve getirilerde gereklidir (H06'daki nispi farklar ve HMYO'daki bölme için).</p>
     <div id="shiftInfo"></div>
     <label>Test kümesi uzunluğu (son gözlemler)</label>
     <input type="number" id="ntest" value="20" min="0">
@@ -339,7 +339,9 @@ const BZS = (() => {
     return out;
   }
   // Kaydırma: seriye c eklenir, çözüm kaydırılmış seride yapılır, öngörülerden c çıkarılır
-  function autoShift(x) { const mn = Math.min(...x); return mn > 0 ? 0 : Math.ceil(-mn + 1e-12) + 1; }
+  // Otomatik c = |Dmin| + (Dmax − Dmin), iki anlamlı basamağa yukarı yuvarlanır: kaydırılmış serinin en küçüğü ≈ değişim aralığı
+  function autoShift(x) { const mn = Math.min(...x), mx = Math.max(...x); if (mn > 0) return 0;
+    const v = -mn + (mx - mn || 1), p = Math.pow(10, Math.floor(Math.log10(v)) - 1); return Math.ceil(v / p - 1e-9) * p; }
   function runShifted(x, ntest, method, p, c) {
     c = c || 0; const res = run(c ? x.map(v => v + c) : x, ntest, method, p); res.shift = c;
     if (c) { res.rows.forEach(r => { r.fcS = r.fc; r.fc -= c; r.act -= c; }); res.next = { ...res.next, valS: res.next.val, val: res.next.val - c }; }
